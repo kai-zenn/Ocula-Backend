@@ -15,5 +15,3 @@ coverage.*
 
 /docs
 C*UsersAsusocula-backend*
-/internal/testutil
-/internal/pkgs
