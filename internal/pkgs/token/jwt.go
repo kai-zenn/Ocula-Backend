@@ -21,7 +21,6 @@ var (
 )
 
 type Claims struct {
-	OrgID     string `json:"org_id"`
 	Role      string `json:"role"`
 	SessionID string `json:"sid"`
 	jwt.RegisteredClaims
@@ -79,12 +78,11 @@ func NewManager(cfg Config, opts ...Option) (*Manager, error) {
 	return m, nil
 }
 
-func (m *Manager) IssueAccessToken(userID, orgID, sessionID uuid.UUID, role string) (string, time.Time, error) {
+func (m *Manager) IssueAccessToken(userID, sessionID uuid.UUID, role string) (string, time.Time, error) {
 	now := m.now().UTC()
 	expiresAt := now.Add(m.ttl)
 
 	claims := &Claims{
-		OrgID:     orgID.String(),
 		Role:      role,
 		SessionID: sessionID.String(),
 		RegisteredClaims: jwt.RegisteredClaims{
