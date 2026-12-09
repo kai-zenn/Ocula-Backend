@@ -1,15 +1,23 @@
 package request
 
 type TeacherLoginRequest struct {
-	OrganizationSlug string `json:"organization_slug" binding:"required,max=80"`
-	Email            string `json:"email" binding:"required,email,max=254"`
-	Password         string `json:"password" binding:"required,max=128"`
+	Email    string `json:"email" binding:"required,email,max=254"`
+	Password string `json:"password" binding:"required,max=128"`
 }
 
 type StudentLoginRequest struct {
-	OrganizationSlug string `json:"organization_slug" binding:"required,max=80"`
-	StudentCode      string `json:"student_code" binding:"required,max=40"`
-	PIN              string `json:"pin" binding:"required,max=32"`
+	StudentCode string `json:"student_code" binding:"required,max=40"`
+	PIN         string `json:"pin" binding:"required,max=32"`
+}
+
+type TeacherLoginInput struct {
+	Email    string
+	Password string
+}
+
+type StudentLoginInput struct {
+	StudentCode string
+	PIN         string
 }
 
 type RefreshRequest struct {
@@ -18,4 +26,16 @@ type RefreshRequest struct {
 
 type LogoutRequest struct {
 	RefreshToken string `json:"refresh_token" binding:"required,max=256"`
+}
+
+type RegisterTeacherRequest struct {
+	DisplayName string `json:"display_name" binding:"required,max=120"`
+	Email       string `json:"email" binding:"required,email,max=254"`
+	Password    string `json:"password" binding:"required,max=128"`
+}
+
+type RegisterStudentRequest struct {
+	DisplayName string `json:"display_name" binding:"required,max=120"`
+	StudentCode string `json:"student_code" binding:"required,max=40"`
+	PIN         string `json:"pin" binding:"required,max=32"`
 }
