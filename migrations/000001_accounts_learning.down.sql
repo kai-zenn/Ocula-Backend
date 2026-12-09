@@ -1,0 +1,11 @@
+DROP TRIGGER IF EXISTS consent_learner_role_check ON consent_records;
+DROP FUNCTION IF EXISTS validate_consent_learner();
+DROP TRIGGER IF EXISTS enrollment_consistency_check ON enrollments;
+DROP FUNCTION IF EXISTS validate_enrollment_consistency();
+DROP TRIGGER IF EXISTS learning_space_owner_role_check ON learning_spaces;
+DROP FUNCTION IF EXISTS validate_learning_space_owner();
+DROP TABLE IF EXISTS consent_records;
+DROP TABLE IF EXISTS enrollments;
+DROP TABLE IF EXISTS space_join_codes;
+DROP TABLE IF EXISTS learning_spaces;
+DROP TABLE IF EXISTS accounts;

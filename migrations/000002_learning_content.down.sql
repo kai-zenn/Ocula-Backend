@@ -1,0 +1,7 @@
+DROP TABLE IF EXISTS quiz_options;
+DROP TABLE IF EXISTS quiz_questions;
+DROP TABLE IF EXISTS quiz_versions;
+DROP TABLE IF EXISTS quizzes;
+DROP TABLE IF EXISTS materials;
+DROP TABLE IF EXISTS topics;
+DROP TABLE IF EXISTS subjects;
