@@ -1,0 +1,45 @@
+package handler
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+
+	"ocula-backend/internal/pkgs/apperr"
+)
+
+func bindJSON(c *gin.Context, dst any) error {
+	if err := c.ShouldBindJSON(dst); err != nil {
+		return mapBindError(err)
+	}
+	return nil
+}
+
+func mapBindError(err error) error {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return apperr.PayloadTooLarge()
+	}
+
+	var invalid validator.ValidationErrors
+	if errors.As(err, &invalid) {
+		details := make([]apperr.Detail, 0, len(invalid))
+		for _, fe := range invalid {
+			details = append(details, apperr.Detail{Field: fe.Field(), Reason: fe.Tag()})
+		}
+		return apperr.Validation(details...)
+	}
+
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) {
+		return apperr.Validation(apperr.Detail{Field: typeErr.Field, Reason: "invalid_type"})
+	}
+	if errors.Is(err, io.EOF) {
+		return apperr.Validation(apperr.Detail{Field: "body", Reason: "required"})
+	}
+	return apperr.Validation(apperr.Detail{Field: "body", Reason: "invalid_json"})
+}
