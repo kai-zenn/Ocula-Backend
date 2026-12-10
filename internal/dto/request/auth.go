@@ -29,13 +29,13 @@ type LogoutRequest struct {
 }
 
 type RegisterTeacherRequest struct {
-	DisplayName string `json:"display_name" binding:"required,max=120"`
+	DisplayName string `json:"display_name" binding:"required,notblank,max=120"`
 	Email       string `json:"email" binding:"required,email,max=254"`
-	Password    string `json:"password" binding:"required,max=128"`
+	Password    string `json:"password" binding:"required,min=8,max=128"`
 }
 
 type RegisterStudentRequest struct {
-	DisplayName string `json:"display_name" binding:"required,max=120"`
+	DisplayName string `json:"display_name" binding:"required,notblank,max=120"`
 	StudentCode string `json:"student_code" binding:"required,max=40"`
 	PIN         string `json:"pin" binding:"required,max=32"`
 }

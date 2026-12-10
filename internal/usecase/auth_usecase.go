@@ -30,6 +30,8 @@ type JWTInterface interface {
 type IAuthUsecase interface {
 	TeacherLogin(ctx context.Context, in request.TeacherLoginRequest) (*response.AuthResult, error)
 	StudentLogin(ctx context.Context, in request.StudentLoginRequest) (*response.AuthResult, error)
+	TeacherRegister(ctx context.Context, req request.RegisterTeacherRequest, deviceLabel *string) (*response.AuthResult, error)
+	StudentRegister(ctx context.Context, req request.RegisterStudentRequest, deviceLabel *string) (*response.AuthResult, error)
 	Refresh(ctx context.Context, rawToken string) (*response.AuthResult, error)
 	Logout(ctx context.Context, rawToken string) error
 	Authenticate(ctx context.Context, rawAccessToken string) (*response.Principal, error)
@@ -115,6 +117,142 @@ func (u *AuthUsecase) StudentLogin(ctx context.Context, in request.StudentLoginR
 	}
 
 	return u.login(ctx, key, in.PIN, account)
+}
+
+func (u *AuthUsecase) TeacherRegister(ctx context.Context, req request.RegisterTeacherRequest) (*response.AuthResult, error) {
+	displayName := strings.TrimSpace(req.DisplayName)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+
+	if displayName == "" {
+		return nil, apperr.BadRequest("nama lengkap tidak boleh kosong")
+	}
+	if len(req.Password) < 8 {
+		return nil, apperr.BadRequest("password minimal 8 karakter")
+	}
+
+	existing, err := u.accountRepo.FindByEmail(ctx, email)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return nil, apperr.Internal(err)
+	}
+	if existing != nil {
+		return nil, apperr.Conflict("email sudah terdaftar")
+	}
+
+	pwHash, err := u.hasher.Hash(req.Password)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+
+	now := u.now()
+	account := &entity.Account{
+		ID:           uuid.New(),
+		Role:         entity.RoleTeacher,
+		DisplayName:  displayName,
+		Email:        &email,
+		PasswordHash: &pwHash,
+		Status:       entity.AccountStatusActive,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+
+	var (
+		result  *response.AuthResult
+		failure *apperr.Error
+	)
+	err = u.txManager.WithinTx(ctx, func(r repository.RepoSet) error {
+		if err := r.Accounts.Create(ctx, account); err != nil {
+			if errors.Is(err, repository.ErrConflict) {
+				failure = apperr.Conflict("email sudah terdaftar")
+				return nil
+			}
+			return err
+		}
+
+		res, _, err := u.issueSession(ctx, r, account, uuid.New())
+		if err != nil {
+			return err
+		}
+		result = res
+		return nil
+	})
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if failure != nil {
+		return nil, failure
+	}
+
+	return result, nil
+}
+
+func (u *AuthUsecase) StudentRegister(ctx context.Context, req request.RegisterStudentRequest) (*response.AuthResult, error) {
+	displayName := strings.TrimSpace(req.DisplayName)
+	studentCode := strings.ToUpper(strings.TrimSpace(req.StudentCode))
+	pin := strings.TrimSpace(req.PIN)
+
+	if displayName == "" {
+		return nil, apperr.BadRequest("nama siswa tidak boleh kosong")
+	}
+	if studentCode == "" {
+		return nil, apperr.BadRequest("kode siswa tidak boleh kosong")
+	}
+	if len(pin) < 4 || len(pin) > 8 {
+		return nil, apperr.BadRequest("PIN harus 4 sampai 8 digit")
+	}
+
+	existing, err := u.accountRepo.FindByStudentCode(ctx, studentCode)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return nil, apperr.Internal(err)
+	}
+	if existing != nil {
+		return nil, apperr.Conflict("kode siswa sudah digunakan")
+	}
+
+	pinHash, err := u.hasher.Hash(pin)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+
+	now := u.now()
+	account := &entity.Account{
+		ID:          uuid.New(),
+		Role:        entity.RoleStudent,
+		DisplayName: displayName,
+		StudentCode: &studentCode,
+		PINHash:     &pinHash,
+		Status:      entity.AccountStatusActive,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+
+	var (
+		result  *response.AuthResult
+		failure *apperr.Error
+	)
+	err = u.txManager.WithinTx(ctx, func(r repository.RepoSet) error {
+		if err := r.Accounts.Create(ctx, account); err != nil {
+			if errors.Is(err, repository.ErrConflict) {
+				failure = apperr.Conflict("kode siswa sudah digunakan")
+				return nil
+			}
+			return err
+		}
+
+		res, _, err := u.issueSession(ctx, r, account, uuid.New())
+		if err != nil {
+			return err
+		}
+		result = res
+		return nil
+	})
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if failure != nil {
+		return nil, failure
+	}
+
+	return result, nil
 }
 
 func (u *AuthUsecase) login(ctx context.Context, key, secret string, account *entity.Account) (*response.AuthResult, error) {
