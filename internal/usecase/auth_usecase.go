@@ -30,8 +30,8 @@ type JWTInterface interface {
 type IAuthUsecase interface {
 	TeacherLogin(ctx context.Context, in request.TeacherLoginRequest) (*response.AuthResult, error)
 	StudentLogin(ctx context.Context, in request.StudentLoginRequest) (*response.AuthResult, error)
-	TeacherRegister(ctx context.Context, req request.RegisterTeacherRequest, deviceLabel *string) (*response.AuthResult, error)
-	StudentRegister(ctx context.Context, req request.RegisterStudentRequest, deviceLabel *string) (*response.AuthResult, error)
+	TeacherRegister(ctx context.Context, req request.RegisterTeacherRequest) (*response.AuthResult, error)
+	StudentRegister(ctx context.Context, req request.RegisterStudentRequest) (*response.AuthResult, error)
 	Refresh(ctx context.Context, rawToken string) (*response.AuthResult, error)
 	Logout(ctx context.Context, rawToken string) error
 	Authenticate(ctx context.Context, rawAccessToken string) (*response.Principal, error)
