@@ -49,6 +49,36 @@ func (h *AuthHandler) StudentLogin(c *gin.Context) {
 	response.Data(c, http.StatusOK, toLoginResponse(result))
 }
 
+func (h *AuthHandler) TeacherRegister(c *gin.Context) {
+  var req reqdto.RegisterTeacherRequest
+  if err := bindJSON(c, &req); err != nil {
+    response.Error(c, err)
+    return
+  }
+  result, err := h.auth.TeacherRegister(c.Request.Context(), req) 
+  if err != nil {
+    response.Error(c, err)
+    return
+  }
+
+  response.Data(c, http.StatusOK, toRegisterResponse(result))
+}
+
+func (h *AuthHandler) StudentRegister(c *gin.Context) {
+  var req reqdto.RegisterStudentRequest
+  if err := bindJSON(c, &req); err != nil {
+    response.Error(c, err)
+    return
+  }
+  result, err := h.auth.StudentRegister(c.Request.Context(), req) 
+  if err != nil {
+    response.Error(c, err)
+    return
+  }
+
+  response.Data(c, http.StatusOK, toRegisterResponse(result))
+}
+
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	var req reqdto.RefreshRequest
 	if err := bindJSON(c, &req); err != nil {
@@ -101,6 +131,10 @@ func toLoginResponse(r *respdto.AuthResult) respdto.LoginResponse {
 		RefreshTokenExpiresIn: r.RefreshTokenExpiresIn,
 		User:                  toUserResponse(r.User),
 	}
+}
+
+func toRegisterResponse(r *respdto.AuthResult) respdto.RegisterReponse {
+	return toLoginResponse(r)
 }
 
 func toUserResponse(u respdto.AuthenticatedUser) respdto.UserResponse {

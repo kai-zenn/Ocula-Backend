@@ -47,6 +47,8 @@ type LoginResponse struct {
 	User                  UserResponse `json:"user"`
 }
 
+type RegisterReponse = LoginResponse
+
 type MeResponse struct {
 	User UserResponse `json:"user"`
 }

@@ -95,6 +95,8 @@ func New(d Deps) *gin.Engine {
 	ipLimit := middleware.IPRateLimit(d.IPLimiter)
 	authGroup.POST("/teacher/login", ipLimit, authHandler.TeacherLogin)
 	authGroup.POST("/student/login", ipLimit, authHandler.StudentLogin)
+	authGroup.POST("/teacher/register", ipLimit, authHandler.TeacherRegister)
+	authGroup.POST("/student/register", ipLimit, authHandler.StudentRegister)
 	authGroup.POST("/refresh", ipLimit, authHandler.Refresh)
 	authGroup.POST("/logout", authHandler.Logout)
 	authGroup.GET("/me", middleware.Authenticate(d.Auth), authHandler.Me)
