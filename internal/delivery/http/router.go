@@ -49,6 +49,9 @@ func useJSONFieldNames() {
 			}
 			return name
 		})
+		_ = v.RegisterValidation("notblank", func(fl validator.FieldLevel) bool {
+			return strings.TrimSpace(fl.Field().String()) != ""
+		})
 	})
 }
 

@@ -10,7 +10,10 @@ import (
 	"ocula-backend/internal/entity"
 )
 
-var ErrNotFound = errors.New("repository: record not found")
+var (
+  ErrNotFound = errors.New("repository: record not found")
+  ErrConflict = errors.New("repository: record already exists")
+)
 
 type IAccountRepository interface {
 	Create(ctx context.Context, account *entity.Account) error
@@ -25,17 +28,4 @@ type ISessionRepository interface {
 	FindByTokenHashForUpdate(ctx context.Context, tokenHash string) (*entity.AuthSession, error)
 	MarkRotated(ctx context.Context, id, replacedBy uuid.UUID, at time.Time) error
 	RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) (int64, error)
-}
-
-type RepoSet struct {
-	Accounts IAccountRepository
-	Sessions ISessionRepository
-}
-
-type TxManager interface {
-	WithinTx(ctx context.Context, fn func(RepoSet) error) error
-}
-
-type Pinger interface {
-	Ping(ctx context.Context) error
 }

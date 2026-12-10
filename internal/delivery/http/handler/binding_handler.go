@@ -31,15 +31,15 @@ func mapBindError(err error) error {
 		for _, fe := range invalid {
 			details = append(details, apperr.Detail{Field: fe.Field(), Reason: fe.Tag()})
 		}
-		return apperr.Validation(details...)
+		return apperr.BadRequest("The request contains invalid fields.", details...)
 	}
 
 	var typeErr *json.UnmarshalTypeError
 	if errors.As(err, &typeErr) {
-		return apperr.Validation(apperr.Detail{Field: typeErr.Field, Reason: "invalid_type"})
+		return apperr.BadRequest("A request field has an invalid type.", apperr.Detail{Field: typeErr.Field, Reason: "invalid_type"})
 	}
 	if errors.Is(err, io.EOF) {
-		return apperr.Validation(apperr.Detail{Field: "body", Reason: "required"})
+		return apperr.BadRequest("Request body is required.", apperr.Detail{Field: "body", Reason: "required"})
 	}
-	return apperr.Validation(apperr.Detail{Field: "body", Reason: "invalid_json"})
+	return apperr.BadRequest("Request body contains invalid JSON.", apperr.Detail{Field: "body", Reason: "invalid_json"})
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -15,7 +16,9 @@ import (
 	"ocula-backend/internal/repository"
 )
 
-type accountRepo struct{ db *gorm.DB }
+type accountRepo struct{ 
+  db *gorm.DB 
+}
 
 func NewAccountRepository(db *gorm.DB) repository.IAccountRepository {
 	return &accountRepo{db: db}
@@ -131,8 +134,15 @@ func (s *gormTxManager) Ping(ctx context.Context) error {
 }
 
 func mapErr(err error) error {
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+  if errors.Is(err, gorm.ErrRecordNotFound) {
 		return repository.ErrNotFound
+	}
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return repository.ErrConflict
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return repository.ErrConflict
 	}
 	return err
 }

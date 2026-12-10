@@ -9,6 +9,7 @@ import (
 type Code string
 
 const (
+	CodeBadRequest         Code = "BAD_REQUEST"
 	CodeValidation         Code = "VALIDATION_ERROR"
 	CodeUnauthenticated    Code = "UNAUTHENTICATED"
 	CodeForbidden          Code = "FORBIDDEN"
@@ -61,6 +62,15 @@ func As(err error) (*Error, bool) {
 
 func Validation(details ...Detail) *Error {
 	e := New(CodeValidation, http.StatusBadRequest, "The request contains invalid fields.")
+	e.Details = details
+	return e
+}
+
+func BadRequest(message string, details ...Detail) *Error {
+	if message == "" {
+		message = "The request is invalid."
+	}
+	e := New(CodeBadRequest, http.StatusBadRequest, message)
 	e.Details = details
 	return e
 }
