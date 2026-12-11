@@ -66,7 +66,7 @@ func (u *LearningSpaceUsecase) Create(ctx context.Context, p *response.Principal
   newSpace := &entity.LearningSpace{
     ID: uuid.New(),
     TeacherAccountID: p.UserID,
-    Name: req.Name,
+    Name: spaceName,
     Description: desc,
     Status: "ACTIVE",
     CreatedAt: now,
@@ -76,11 +76,7 @@ func (u *LearningSpaceUsecase) Create(ctx context.Context, p *response.Principal
   if err := u.spaceRepo.Create(ctx, newSpace); err != nil {
     return nil, apperr.Internal(err)
   }
-  res, err := u.toLearningSpaceResponse(newSpace)
-  if err != nil {
-    return nil, apperr.Internal(err)
-  }
-  
+  res := u.toLearningSpaceResponse(newSpace)
   return &res, nil
 }
 
@@ -103,29 +99,15 @@ func (u *LearningSpaceUsecase) ListMine(ctx context.Context, p *response.Princip
 
   res := make([]response.LearningSpaceResponse, 0, len(spaces))
   for _, s := range spaces {
-    item, err := u.toLearningSpaceResponse(&s)
-    if err != nil {
-      return nil, err
-    }
+    item := u.toLearningSpaceResponse(&s)
     res = append(res, item)
   }
 
   return res, nil
 }
 
-func (u *LearningSpaceUsecase) toLearningSpaceResponse(ls *entity.LearningSpace) (response.LearningSpaceResponse, error) {
- 	if ls == nil {
-		return response.LearningSpaceResponse{}, apperr.BadRequest("learning space entity is nil")
-	}
-
-
-	return response.LearningSpaceResponse{
-	  ID: ls.ID,
-		TeacherAccountID: ls.TeacherAccountID,
-		Name: ls.Name,
-		Description: ls.Description,
-		Status: ls.Status,
-		CreatedAt: ls.CreatedAt,
-		UpdatedAt: ls.UpdatedAt,
-	}, nil
+func (u *LearningSpaceUsecase) GetByID(ctx context.Context, p *response.Principal, spaceID uuid.UUID) (*response.LearningSpaceResponse, error) {
+  
 }
+  
+func (u *LearningSpaceUsecase) toLearningSpaceResponse(ls *entity.LearningSpace) response.LearningSpaceResponse
