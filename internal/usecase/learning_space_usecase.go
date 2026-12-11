@@ -2,6 +2,11 @@ package usecase
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"math/big"
 	"strings"
 	"time"
 
@@ -107,7 +112,198 @@ func (u *LearningSpaceUsecase) ListMine(ctx context.Context, p *response.Princip
 }
 
 func (u *LearningSpaceUsecase) GetByID(ctx context.Context, p *response.Principal, spaceID uuid.UUID) (*response.LearningSpaceResponse, error) {
-  
+  space, err := u.findOwnedSpace(ctx, p, spaceID)
+  if err != nil {
+    return nil, err
+  }
+  res := u.toLearningSpaceResponse(space)
+  return &res, nil
+}
+
+func (u *LearningSpaceUsecase) 	Update(ctx context.Context, p *response.Principal, spaceID uuid.UUID, req request.UpdateLearningSpaceRequest) (*response.LearningSpaceResponse, error) {
+  space, err := u.findOwnedSpace(ctx, p, spaceID)
+  if err != nil {
+    return nil, err
+  }
+
+  if req.Name != nil {
+    spaceName := strings.TrimSpace(*req.Name)
+    if spaceName == "" || len(spaceName) > 150 {
+      return nil, apperr.BadRequest("nama ruang belajar tidak valid")
+    }
+    space.Name = spaceName
+  }
+ 
+  if req.Description != nil {
+    trimmed := strings.TrimSpace(*req.Description)
+    if trimmed == "" {
+    space.Description = nil
+    } else {
+      space.Description = &trimmed
+    }
+  }
+
+  if req.Status != nil {
+    status := strings.ToUpper(strings.TrimSpace(*req.Status))
+    if status != "ACTIVE" && status != "ARCHIVED" {
+      return nil, apperr.BadRequest("status hanya bisa ACTIVE atau ARCHIVED")
+    }
+    space.Status = status
+  }
+
+  space.UpdatedAt = time.Now().UTC()
+  if err := u.spaceRepo.Update(ctx, space); err != nil {
+    if errors.Is(err, repository.ErrNotFound) {
+      return nil, apperr.NotFound()
+    }
+    return nil, apperr.Internal(err)
+  }
+  res := u.toLearningSpaceResponse(space)
+  return &res, nil
+}
+
+
+
+func (u *LearningSpaceUsecase) CreateJoinCode(ctx context.Context, p *response.Principal, spaceID uuid.UUID, req request.CreateJoinCodeRequest) (*response.JoinCodeResponse, error) {
+ 	space, err := u.findOwnedSpace(ctx, p, spaceID)
+	if err != nil {
+		return nil, err
+	}
+ 
+	if space.Status != "ACTIVE" {
+		return nil, apperr.BadRequest("ruang belajar sudah diarsipkan")
+	}
+ 
+	now := time.Now().UTC()
+	if req.ExpiresAt != nil && !req.ExpiresAt.After(now) {
+		return nil, apperr.BadRequest("waktu kedaluwarsa harus di masa depan")
+	}
+	if req.MaxUses != nil && *req.MaxUses <= 0 {
+		return nil, apperr.BadRequest("batas penggunaan harus lebih dari 0")
+	}
+ 
+	plainCode, err := generateJoinCode(6)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+ 
+	joinCode := &entity.SpaceJoinCode{
+		ID:              uuid.New(),
+		LearningSpaceID: space.ID,
+		CodeHash:        hashCode(plainCode),
+		ExpiresAt:       req.ExpiresAt,
+		MaxUses:         req.MaxUses,
+		UsageCount:      0,
+		CreatedAt:       now,
+	}
+ 
+	if err := u.joinCodeRepo.Create(ctx, joinCode); err != nil {
+		return nil, apperr.Internal(err)
+	}
+ 
+	res := toJoinCodeResponse(*joinCode)
+	res.Code = plainCode
+ 
+	return &res, nil
+}
+
+func (u *LearningSpaceUsecase) ListJoinCodes(ctx context.Context, p *response.Principal, spaceID uuid.UUID) ([]response.JoinCodeResponse, error) {
+ 	if _, err := u.findOwnedSpace(ctx, p, spaceID); err != nil {
+		return nil, err
+	}
+ 
+	codes, err := u.joinCodeRepo.ListByLearningSpaceID(ctx, spaceID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+ 
+	res := make([]response.JoinCodeResponse, 0, len(codes))
+	for _, c := range codes {
+		res = append(res, toJoinCodeResponse(c))
+	}
+ 
+	return res, nil
+}
+
+func (u *LearningSpaceUsecase) RevokeJoinCode(ctx context.Context, p *response.Principal, spaceID, codeID uuid.UUID) error {
+ 	if _, err := u.findOwnedSpace(ctx, p, spaceID); err != nil {
+		return err
+	}
+ 
+	code, err := u.joinCodeRepo.FindByID(ctx, codeID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return apperr.NotFound()
+		}
+		return apperr.Internal(err)
+	}
+ 
+	if code.LearningSpaceID != spaceID {
+		return apperr.NotFound()
+	}
+ 
+	if code.RevokedAt != nil {
+		return apperr.BadRequest("kode sudah dicabut")
+	}
+ 
+	if err := u.joinCodeRepo.Revoke(ctx, codeID, time.Now().UTC()); err != nil {
+		return apperr.Internal(err)
+	}
+ 
+	return nil
 }
   
 func (u *LearningSpaceUsecase) toLearningSpaceResponse(ls *entity.LearningSpace) response.LearningSpaceResponse
+
+func (u *LearningSpaceUsecase) findOwnedSpace(ctx context.Context, p *response.Principal, spaceID uuid.UUID) (*entity.LearningSpace, error) {
+	if p.Role != entity.RoleTeacher {
+		return nil, apperr.Forbidden()
+	}
+
+	space, err := u.spaceRepo.FindByID(ctx, spaceID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, apperr.NotFound()
+		}
+		return nil, apperr.Internal(err)
+	}
+
+	if space.TeacherAccountID != p.UserID {
+		return nil, apperr.Forbidden()
+	}
+
+	return space, nil
+}
+
+func generateJoinCode(length int) (string, error) {
+	const charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	maxIdx := big.NewInt(int64(len(charset)))
+
+	b := make([]byte, length)
+	for i := range b {
+		n, err := rand.Int(rand.Reader, maxIdx)
+		if err != nil {
+			return "", err
+		}
+		b[i] = charset[n.Int64()]
+	}
+	return string(b), nil
+}
+
+func hashCode(plain string) string {
+	normalized := strings.ToUpper(strings.TrimSpace(plain))
+	sum := sha256.Sum256([]byte(normalized))
+	return hex.EncodeToString(sum[:])
+}
+
+func toJoinCodeResponse(c entity.SpaceJoinCode) response.JoinCodeResponse {
+	return response.JoinCodeResponse{
+		ID:              c.ID,
+		LearningSpaceID: c.LearningSpaceID,
+		ExpiresAt:       c.ExpiresAt,
+		MaxUses:         c.MaxUses,
+		UsageCount:      c.UsageCount,
+		RevokedAt:       c.RevokedAt,
+		CreatedAt:       c.CreatedAt,
+	}
+}
