@@ -255,7 +255,16 @@ func (u *LearningSpaceUsecase) RevokeJoinCode(ctx context.Context, p *response.P
 	return nil
 }
   
-func (u *LearningSpaceUsecase) toLearningSpaceResponse(ls *entity.LearningSpace) response.LearningSpaceResponse
+func (u *LearningSpaceUsecase) toLearningSpaceResponse(ls *entity.LearningSpace) response.LearningSpaceResponse {
+ 	return response.LearningSpaceResponse{
+		ID:          ls.ID,
+		Name:        ls.Name,
+		Description: ls.Description,
+		Status:      ls.Status,
+		CreatedAt:   ls.CreatedAt,
+		UpdatedAt:   ls.UpdatedAt,
+	}
+}
 
 func (u *LearningSpaceUsecase) findOwnedSpace(ctx context.Context, p *response.Principal, spaceID uuid.UUID) (*entity.LearningSpace, error) {
 	if p.Role != entity.RoleTeacher {
