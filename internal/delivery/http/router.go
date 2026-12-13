@@ -30,8 +30,18 @@ type Options struct {
 type Deps struct {
 	Options   Options
 	Pinger    repository.Pinger
-	Auth      usecase.IAuthUsecase
 	IPLimiter *ratelimit.Limiter
+
+	// Usecases per Module
+	Auth          usecase.IAuthUsecase
+	LearningSpace usecase.ILearningSpaceUsecase
+}
+
+// routeHandlers membungkus semua HTTP handler agar parameter fungsi register* tidak membengkak.
+type routeHandlers struct {
+	health        *handler.HealthHandler
+	auth          *handler.AuthHandler
+	learningSpace *handler.LearningSpaceHandler
 }
 
 var registerValidatorOnce sync.Once
@@ -81,41 +91,85 @@ func New(d Deps) *gin.Engine {
 	r.NoRoute(func(c *gin.Context) { response.Error(c, apperr.NotFound()) })
 	r.NoMethod(func(c *gin.Context) { response.Error(c, apperr.NotFound()) })
 
-	health := handler.NewHealthHandler(d.Pinger)
-	authHandler := handler.NewAuthHandler(d.Auth)
+	// Inisialisasi seluruh handler di satu tempat
+	h := routeHandlers{
+		health:        handler.NewHealthHandler(d.Pinger),
+		auth:          handler.NewAuthHandler(d.Auth),
+		learningSpace: handler.NewLearningSpaceHandler(d.LearningSpace),
+	}
 
-	r.GET("/healthz", health.Healthz)
-	r.GET("/readyz", health.Readyz)
+	// Root health endpoints
+	r.GET("/healthz", h.health.Healthz)
+	r.GET("/readyz", h.health.Readyz)
 
 	v1 := r.Group("/api/v1")
-	v1.GET("/healthz", health.Healthz)
-	v1.GET("/readyz", health.Readyz)
+	v1.GET("/healthz", h.health.Healthz)
+	v1.GET("/readyz", h.health.Readyz)
 
-	authGroup := v1.Group("/auth")
-	ipLimit := middleware.IPRateLimit(d.IPLimiter)
-	authGroup.POST("/teacher/login", ipLimit, authHandler.TeacherLogin)
-	authGroup.POST("/student/login", ipLimit, authHandler.StudentLogin)
-	authGroup.POST("/teacher/register", ipLimit, authHandler.TeacherRegister)
-	authGroup.POST("/student/register", ipLimit, authHandler.StudentRegister)
-	authGroup.POST("/refresh", ipLimit, authHandler.Refresh)
-	authGroup.POST("/logout", authHandler.Logout)
-	authGroup.GET("/me", middleware.Authenticate(d.Auth), authHandler.Me)
+	// Mount endpoint per domain/role
+	registerAuthRoutes(v1, h, d.Auth, d.IPLimiter)
 
 	registerTeacherRoutes(v1.Group("/teacher",
 		middleware.Authenticate(d.Auth),
 		middleware.RequireRoles(entity.RoleTeacher),
-	))
+	), h)
+
 	registerStudentRoutes(v1.Group("/student",
 		middleware.Authenticate(d.Auth),
 		middleware.RequireRoles(entity.RoleStudent),
-	))
+	), h)
 
 	return r
 }
 
-func registerTeacherRoutes(_ *gin.RouterGroup) {}
+// AUTH ROUTES (/api/v1/auth)
+func registerAuthRoutes(v1 *gin.RouterGroup, h routeHandlers, authUC usecase.IAuthUsecase, limiter *ratelimit.Limiter) {
+	authGroup := v1.Group("/auth")
+	ipLimit := middleware.IPRateLimit(limiter)
 
-func registerStudentRoutes(_ *gin.RouterGroup) {}
+	authGroup.POST("/teacher/login", ipLimit, h.auth.TeacherLogin)
+	authGroup.POST("/student/login", ipLimit, h.auth.StudentLogin)
+	authGroup.POST("/teacher/register", ipLimit, h.auth.TeacherRegister)
+	authGroup.POST("/student/register", ipLimit, h.auth.StudentRegister)
+	authGroup.POST("/refresh", ipLimit, h.auth.Refresh)
+	authGroup.POST("/logout", h.auth.Logout)
+	authGroup.GET("/me", middleware.Authenticate(authUC), h.auth.Me)
+}
+
+// TEACHER ROUTES (/api/v1/teacher)
+func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
+	// Module Learning Space 
+	spaces := g.Group("/learning-spaces")
+	{
+		spaces.POST("", h.learningSpace.Create)
+		spaces.GET("", h.learningSpace.ListMine)
+		spaces.GET("/:id", h.learningSpace.GetByID)
+		spaces.PATCH("/:id", h.learningSpace.Update)
+
+		// Join Codes
+		spaces.POST("/:id/join-codes", h.learningSpace.CreateJoinCode)
+		spaces.GET("/:id/join-codes", h.learningSpace.ListJoinCodes)
+		spaces.DELETE("/:id/join-codes/:codeId", h.learningSpace.RevokeJoinCode)
+	}
+
+	// Module Enrollment  
+	// Module Subject, Topic, Material  
+	// Module Quiz  
+}
+
+// STUDENT ROUTES (/api/v1/student)
+func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers) {
+	// Module Learning Space
+	spaces := g.Group("/learning-spaces")
+	{
+		spaces.GET("", h.learningSpace.ListMine)
+	}
+
+	// Module Enrollment
+	// Module Learning Content & Progress  
+	// Module Quiz Attempt  
+	// Module Accessibility & Calibration  
+}
 
 type Rest struct {
 	deps Deps

@@ -47,6 +47,8 @@ func NewLearningSpaceUsecase(
 
 var _ ILearningSpaceUsecase = (*LearningSpaceUsecase)(nil)
 
+
+// Learning Space
 func (u *LearningSpaceUsecase) Create(ctx context.Context, p *response.Principal, req request.CreateLearningSpaceRequest) (*response.LearningSpaceResponse, error) {
   if p.Role != entity.RoleTeacher {
     return nil, apperr.Forbidden()
@@ -163,7 +165,7 @@ func (u *LearningSpaceUsecase) 	Update(ctx context.Context, p *response.Principa
 }
 
 
-
+// Space Join Code
 func (u *LearningSpaceUsecase) CreateJoinCode(ctx context.Context, p *response.Principal, spaceID uuid.UUID, req request.CreateJoinCodeRequest) (*response.JoinCodeResponse, error) {
  	space, err := u.findOwnedSpace(ctx, p, spaceID)
 	if err != nil {
