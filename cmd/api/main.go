@@ -118,9 +118,14 @@ func serve(cfg *config.Config) error {
 	}
 
 	txManager := postgresrepo.NewTxManager(db)
+	
+	// Repositories
 	accountRepo := postgresrepo.NewAccountRepository(db)
 	sessionRepo := postgresrepo.NewSessionRepository(db)
-
+	learningSpaceRepo := postgresrepo.NewLearningSpaceRepository(db)
+	joinCodeRepo := postgresrepo.NewSpaceJoinCodeRepository(db)
+	
+	// Usecases
 	authUsecase := usecase.NewAuthUsecase(
 		accountRepo,
 		sessionRepo,
@@ -131,7 +136,12 @@ func serve(cfg *config.Config) error {
 		cfg.AccessTokenTTL,
 		cfg.RefreshTokenTTL,
 	)
-
+	learningSpaceUsecase := usecase.NewLearningSpaceUsecase(
+		learningSpaceRepo,
+		joinCodeRepo,
+	)
+	
+	// HTTP Server 
 	engine := deliveryhttp.NewRest(deliveryhttp.Deps{
 		Options: deliveryhttp.Options{
 			Production:     cfg.IsProduction(),
@@ -139,11 +149,12 @@ func serve(cfg *config.Config) error {
 			MaxBodyBytes:   cfg.MaxBodyBytes,
 			RequestTimeout: cfg.RequestTimeout,
 		},
-		Pinger:    postgresrepo.NewPinger(db),
-		Auth:      authUsecase,
-		IPLimiter: ratelimit.NewLimiter(cfg.RateLimitIPPerMinute, time.Minute),
+		Pinger:        postgresrepo.NewPinger(db),
+		IPLimiter:     ratelimit.NewLimiter(cfg.RateLimitIPPerMinute, time.Minute),
+		Auth:          authUsecase,
+		LearningSpace: learningSpaceUsecase,
 	}).MountEndPoint()
-
+		
 	srv := &http.Server{
 		Addr:              ":" + cfg.HTTPPort,
 		Handler:           engine,
