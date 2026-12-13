@@ -8,7 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"github.com/google/uuid"
 
+	"ocula-backend/internal/pkgs/response"
 	"ocula-backend/internal/pkgs/apperr"
 )
 
@@ -42,4 +44,14 @@ func mapBindError(err error) error {
 		return apperr.BadRequest("Request body is required.", apperr.Detail{Field: "body", Reason: "required"})
 	}
 	return apperr.BadRequest("Request body contains invalid JSON.", apperr.Detail{Field: "body", Reason: "invalid_json"})
+}
+
+
+func parseUUIDParam(c *gin.Context, name string) (uuid.UUID, bool) {
+  id, err := uuid.Parse(c.Param(name))
+  if err != nil {
+    response.Error(c, apperr.BadRequest("invalid "+name))
+    return uuid.Nil, false
+  }
+  return id, true
 }
