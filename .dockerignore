@@ -1,0 +1,12 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+docs
+README.md
+*.test
+*.out
+coverage.*
+.idea
+.vscode
