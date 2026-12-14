@@ -7,6 +7,7 @@ type RepoSet struct {
 	Sessions       ISessionRepository
 	LearningSpaces ILearningSpaceRepository
 	JoinCodes      ISpaceJoinCodeRepository
+	Enrollments    IEnrollmentRepository
 }
 
 type TxManager interface {

@@ -2,13 +2,11 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -109,42 +107,6 @@ func (r *sessionRepo) RevokeFamily(ctx context.Context, familyID uuid.UUID, at t
 		Where("family_id = ? AND revoked_at IS NULL", familyID).
 		Update("revoked_at", at)
 	return res.RowsAffected, res.Error
-}
-
-type gormTxManager struct{ db *gorm.DB }
-
-func NewPinger(db *gorm.DB) repository.Pinger       { return &gormTxManager{db: db} }
-func NewTxManager(db *gorm.DB) repository.TxManager { return &gormTxManager{db: db} }
-
-func (s *gormTxManager) WithinTx(ctx context.Context, fn func(repository.RepoSet) error) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(repository.RepoSet{
-			Accounts: NewAccountRepository(tx),
-			Sessions: NewSessionRepository(tx),
-		})
-	})
-}
-
-func (s *gormTxManager) Ping(ctx context.Context) error {
-	sqlDB, err := s.db.DB()
-	if err != nil {
-		return err
-	}
-	return sqlDB.PingContext(ctx)
-}
-
-func mapErr(err error) error {
-  if errors.Is(err, gorm.ErrRecordNotFound) {
-		return repository.ErrNotFound
-	}
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return repository.ErrConflict
-	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return repository.ErrConflict
-	}
-	return err
 }
 
 var (
