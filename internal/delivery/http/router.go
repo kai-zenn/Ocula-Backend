@@ -35,6 +35,7 @@ type Deps struct {
 	// Usecases per Module
 	Auth          usecase.IAuthUsecase
 	LearningSpace usecase.ILearningSpaceUsecase
+	Enrollment    usecase.IEnrollmentUsecase
 }
 
 // routeHandlers membungkus semua HTTP handler agar parameter fungsi register* tidak membengkak.
@@ -42,6 +43,7 @@ type routeHandlers struct {
 	health        *handler.HealthHandler
 	auth          *handler.AuthHandler
 	learningSpace *handler.LearningSpaceHandler
+	enrollment    *handler.EnrollmentHandler
 }
 
 var registerValidatorOnce sync.Once
@@ -96,6 +98,7 @@ func New(d Deps) *gin.Engine {
 		health:        handler.NewHealthHandler(d.Pinger),
 		auth:          handler.NewAuthHandler(d.Auth),
 		learningSpace: handler.NewLearningSpaceHandler(d.LearningSpace),
+		enrollment:    handler.NewEnrollmentHandler(d.Enrollment),
 	}
 
 	// Root health endpoints
@@ -106,8 +109,10 @@ func New(d Deps) *gin.Engine {
 	v1.GET("/healthz", h.health.Healthz)
 	v1.GET("/readyz", h.health.Readyz)
 
+	ipLimit := middleware.IPRateLimit(d.IPLimiter)
+	
 	// Mount endpoint per domain/role
-	registerAuthRoutes(v1, h, d.Auth, d.IPLimiter)
+	registerAuthRoutes(v1, h, d.Auth, ipLimit)
 
 	registerTeacherRoutes(v1.Group("/teacher",
 		middleware.Authenticate(d.Auth),
@@ -117,15 +122,14 @@ func New(d Deps) *gin.Engine {
 	registerStudentRoutes(v1.Group("/student",
 		middleware.Authenticate(d.Auth),
 		middleware.RequireRoles(entity.RoleStudent),
-	), h)
+	), h, ipLimit)
 
 	return r
 }
 
 // AUTH ROUTES (/api/v1/auth)
-func registerAuthRoutes(v1 *gin.RouterGroup, h routeHandlers, authUC usecase.IAuthUsecase, limiter *ratelimit.Limiter) {
+func registerAuthRoutes(v1 *gin.RouterGroup, h routeHandlers, authUC usecase.IAuthUsecase, ipLimit gin.HandlerFunc) {
 	authGroup := v1.Group("/auth")
-	ipLimit := middleware.IPRateLimit(limiter)
 
 	authGroup.POST("/teacher/login", ipLimit, h.auth.TeacherLogin)
 	authGroup.POST("/student/login", ipLimit, h.auth.StudentLogin)
@@ -153,12 +157,16 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 	}
 
 	// Module Enrollment  
+	enrollments := g.Group("/enrollments")
+	{
+		enrollments.POST("/:enrollmentId/remove", h.enrollment.Remove)
+	}
 	// Module Subject, Topic, Material  
 	// Module Quiz  
 }
 
 // STUDENT ROUTES (/api/v1/student)
-func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers) {
+func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers, ipLimit gin.HandlerFunc) {
 	// Module Learning Space
 	spaces := g.Group("/learning-spaces")
 	{
@@ -166,6 +174,12 @@ func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers) {
 	}
 
 	// Module Enrollment
+	enrollments := g.Group("/enrollments")
+	{
+		enrollments.POST("", ipLimit, h.enrollment.Join)
+		enrollments.GET("", h.enrollment.ListMine)
+		enrollments.POST("/:enrollmentId/leave", h.enrollment.Leave)
+	}
 	// Module Learning Content & Progress  
 	// Module Quiz Attempt  
 	// Module Accessibility & Calibration  
