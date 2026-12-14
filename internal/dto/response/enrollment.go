@@ -10,10 +10,12 @@ type EnrollmentResponse struct {
 	ID               uuid.UUID  `json:"id"`
 	LearningSpaceID  uuid.UUID  `json:"learning_space_id"`
 	StudentAccountID uuid.UUID  `json:"student_account_id"`
+	JoinCodeID       uuid.UUID  `json:"join_code_id"`
 	Status           string     `json:"status"`
 	JoinedAt         time.Time  `json:"joined_at"`
 	EndedAt          *time.Time `json:"ended_at,omitempty"`
-}
+	CreatedAt        time.Time  `json:"created_at"`
+} 
 
 type LearningSpaceStudentResponse struct {
 	Enrollment EnrollmentResponse `json:"enrollment"`

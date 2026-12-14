@@ -3,7 +3,7 @@ package request
 import "time"
 
 type CreateLearningSpaceRequest struct {
-	Name        string  `json:"name" binding:"required,max=160"`
+	Name        string  `json:"name" binding:"required,max=150"`
 	Description *string `json:"description,omitempty"`
 }
 
