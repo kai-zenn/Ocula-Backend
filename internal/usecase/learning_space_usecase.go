@@ -267,23 +267,7 @@ func (u *LearningSpaceUsecase) toLearningSpaceResponse(ls *entity.LearningSpace)
 }
 
 func (u *LearningSpaceUsecase) findOwnedSpace(ctx context.Context, p *response.Principal, spaceID uuid.UUID) (*entity.LearningSpace, error) {
-	if p.Role != entity.RoleTeacher {
-		return nil, apperr.Forbidden()
-	}
-
-	space, err := u.spaceRepo.FindByID(ctx, spaceID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, apperr.NotFound()
-		}
-		return nil, apperr.Internal(err)
-	}
-
-	if space.TeacherAccountID != p.UserID {
-		return nil, apperr.Forbidden()
-	}
-
-	return space, nil
+	return requireOwnedSpace(ctx, u.spaceRepo, p, spaceID)
 }
 
 func generateJoinCode(length int) (string, error) {
