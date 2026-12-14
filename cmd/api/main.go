@@ -124,6 +124,7 @@ func serve(cfg *config.Config) error {
 	sessionRepo := postgresrepo.NewSessionRepository(db)
 	learningSpaceRepo := postgresrepo.NewLearningSpaceRepository(db)
 	joinCodeRepo := postgresrepo.NewSpaceJoinCodeRepository(db)
+	enrollmentRepo := postgresrepo.NewEnrollmentRepository(db)
 	
 	// Usecases
 	authUsecase := usecase.NewAuthUsecase(
@@ -140,6 +141,7 @@ func serve(cfg *config.Config) error {
 		learningSpaceRepo,
 		joinCodeRepo,
 	)
+	enrollmentUsecase := usecase.NewEnrollmentUsecase(txManager, learningSpaceRepo, enrollmentRepo)
 	
 	// HTTP Server 
 	engine := deliveryhttp.NewRest(deliveryhttp.Deps{
@@ -153,6 +155,7 @@ func serve(cfg *config.Config) error {
 		IPLimiter:     ratelimit.NewLimiter(cfg.RateLimitIPPerMinute, time.Minute),
 		Auth:          authUsecase,
 		LearningSpace: learningSpaceUsecase,
+		Enrollment:    enrollmentUsecase,
 	}).MountEndPoint()
 		
 	srv := &http.Server{
