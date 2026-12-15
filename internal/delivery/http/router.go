@@ -37,6 +37,7 @@ type Deps struct {
 	LearningSpace usecase.ILearningSpaceUsecase
 	Enrollment    usecase.IEnrollmentUsecase
 	Content       usecase.IContentUsecase
+	Progress      usecase.IProgressUsecase
 }
 
 // routeHandlers membungkus semua HTTP handler agar parameter fungsi register* tidak membengkak.
@@ -46,6 +47,7 @@ type routeHandlers struct {
 	learningSpace *handler.LearningSpaceHandler
 	enrollment    *handler.EnrollmentHandler
 	content       *handler.ContentHandler
+	progress      *handler.ProgressHandler
 }
 
 var registerValidatorOnce sync.Once
@@ -102,6 +104,7 @@ func New(d Deps) *gin.Engine {
 		learningSpace: handler.NewLearningSpaceHandler(d.LearningSpace),
 		enrollment:    handler.NewEnrollmentHandler(d.Enrollment),
 		content:       handler.NewContentHandler(d.Content),
+		progress:      handler.NewProgressHandler(d.Progress),
 	}
 
 	// Root health endpoints
@@ -164,12 +167,16 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 		// Subjects per Learning Space
 		spaces.GET("/:id/subjects", h.content.ListSubjects)
 		spaces.POST("/:id/subjects", h.content.CreateSubject)
+
+		// Monitoring Student Progress
+		spaces.GET("/:id/progress", h.progress.GetSpaceSummary)
 	}
 
 	// Module Enrollment  
 	enrollments := g.Group("/enrollments")
 	{
 		enrollments.POST("/:enrollmentId/remove", h.enrollment.Remove)
+		enrollments.GET("/:enrollmentId/progress", h.progress.GetEnrollmentDetail)
 	}
 	
 	// Module Subject, Topic, Material  
@@ -212,6 +219,9 @@ func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers, ipLimit gin.Hand
 		enrollments.POST("", ipLimit, h.enrollment.Join)
 		enrollments.GET("", h.enrollment.ListMine)
 		enrollments.POST("/:enrollmentId/leave", h.enrollment.Leave)
+		enrollments.GET("/:enrollmentId/progress", h.progress.GetStudentProgress)
+		enrollments.PUT("/:enrollmentId/materials/:materialId/progress", h.progress.RecordMaterialProgress)
+		enrollments.GET("/:enrollmentId/materials/:materialId/progress", h.progress.GetMaterialProgress)
 	}
 	// Module Learning Content & Progress
 	subjects := g.Group("/subjects")

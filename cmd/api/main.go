@@ -128,6 +128,7 @@ func serve(cfg *config.Config) error {
 	subjectRepo := postgresrepo.NewSubjectRepository(db)
 	topicRepo := postgresrepo.NewTopicRepository(db)
 	materialRepo := postgresrepo.NewMaterialRepository(db)
+	progressRepo := postgresrepo.NewMaterialProgressRepository(db)
 	
 	// Usecases
 	authUsecase := usecase.NewAuthUsecase(
@@ -152,6 +153,15 @@ func serve(cfg *config.Config) error {
 		topicRepo,
 		materialRepo,
 	)
+	progressUsecase := usecase.NewProgressUsecase(
+		learningSpaceRepo,
+		enrollmentRepo,
+		subjectRepo,
+		topicRepo,
+		materialRepo,
+		progressRepo,
+		accountRepo,
+	)
 	
 	// HTTP Server 
 	engine := deliveryhttp.NewRest(deliveryhttp.Deps{
@@ -167,6 +177,7 @@ func serve(cfg *config.Config) error {
 		LearningSpace: learningSpaceUsecase,
 		Enrollment:    enrollmentUsecase,
 		Content:       contentUsecase,
+		Progress:      progressUsecase,
 	}).MountEndPoint()
 		
 	srv := &http.Server{
