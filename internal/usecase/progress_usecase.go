@@ -15,6 +15,7 @@ import (
 	"ocula-backend/internal/repository"
 )
 
+// IProgressUsecase mendefinisikan operasi bisnis pencatatan dan pemantauan progres belajar siswa.
 type IProgressUsecase interface {
 	RecordMaterialProgress(ctx context.Context, p *response.Principal, enrollmentID uuid.UUID, materialID uuid.UUID, req request.UpdateMaterialProgressRequest) (*response.MaterialProgressResponse, error)
 	GetMaterialProgress(ctx context.Context, p *response.Principal, enrollmentID uuid.UUID, materialID uuid.UUID) (*response.MaterialProgressResponse, error)
@@ -23,6 +24,7 @@ type IProgressUsecase interface {
 	GetEnrollmentDetail(ctx context.Context, p *response.Principal, enrollmentID uuid.UUID) (*response.TeacherLearningProgressResponse, error)
 }
 
+// ProgressUsecase mengimplementasikan logika progres materi serta agregasi laporan belajar untuk siswa dan guru.
 type ProgressUsecase struct {
 	spaceRepo      repository.ILearningSpaceRepository
 	enrollmentRepo repository.IEnrollmentRepository
@@ -34,6 +36,7 @@ type ProgressUsecase struct {
 	now            func() time.Time
 }
 
+// NewProgressUsecase membuat instance ProgressUsecase beserta dependensi repositorinya.
 func NewProgressUsecase(
 	spaceRepo repository.ILearningSpaceRepository,
 	enrollmentRepo repository.IEnrollmentRepository,
@@ -62,6 +65,7 @@ func NewProgressUsecase(
 
 var _ IProgressUsecase = (*ProgressUsecase)(nil)
 
+// RecordMaterialProgress menyimpan status progres materi (IN_PROGRESS atau COMPLETED) tanpa menurunkan status yang sudah selesai.
 func (u *ProgressUsecase) RecordMaterialProgress(
 	ctx context.Context,
 	p *response.Principal,
@@ -177,6 +181,7 @@ func (u *ProgressUsecase) RecordMaterialProgress(
 	return toMaterialProgressResponse(*progress), nil
 }
 
+// GetMaterialProgress mengambil detail progres belajar siswa pada materi tertentu dalam ruang belajarnya.
 func (u *ProgressUsecase) GetMaterialProgress(
 	ctx context.Context,
 	p *response.Principal,
@@ -207,6 +212,7 @@ func (u *ProgressUsecase) GetMaterialProgress(
 	return toMaterialProgressResponse(*progress), nil
 }
 
+// GetStudentProgress mengambil seluruh daftar penyelesaian materi milik siswa pada satu pendaftaran kelas.
 func (u *ProgressUsecase) GetStudentProgress(
 	ctx context.Context,
 	p *response.Principal,
@@ -235,6 +241,7 @@ func (u *ProgressUsecase) GetStudentProgress(
 	}, nil
 }
 
+// GetSpaceSummary menghitung jumlah siswa aktif dan total materi yang telah diselesaikan dalam ruang belajar milik guru.
 func (u *ProgressUsecase) GetSpaceSummary(
 	ctx context.Context,
 	p *response.Principal,
@@ -270,6 +277,7 @@ func (u *ProgressUsecase) GetSpaceSummary(
 	}, nil
 }
 
+// GetEnrollmentDetail mengambil profil siswa, status enrollment, dan rincian progres materinya untuk guru.
 func (u *ProgressUsecase) GetEnrollmentDetail(
 	ctx context.Context,
 	p *response.Principal,
@@ -313,6 +321,7 @@ func (u *ProgressUsecase) GetEnrollmentDetail(
 	}, nil
 }
 
+// toMaterialProgressResponse memetakan entity MaterialProgress menjadi DTO MaterialProgressResponse.
 func toMaterialProgressResponse(m entity.MaterialProgress) *response.MaterialProgressResponse {
 	return &response.MaterialProgressResponse{
 		ID:             m.ID,
@@ -327,6 +336,7 @@ func toMaterialProgressResponse(m entity.MaterialProgress) *response.MaterialPro
 	}
 }
 
+// toMaterialCompletionResponse memetakan entity MaterialProgress menjadi DTO ringkasan MaterialCompletionResponse.
 func toMaterialCompletionResponse(m entity.MaterialProgress) response.MaterialCompletionResponse {
 	return response.MaterialCompletionResponse{
 		MaterialID:     m.MaterialID,
@@ -337,6 +347,7 @@ func toMaterialCompletionResponse(m entity.MaterialProgress) response.MaterialCo
 	}
 }
 
+// toAccountResponse memetakan entity Account menjadi DTO AccountResponse.
 func toAccountResponse(a entity.Account) response.AccountResponse {
 	return response.AccountResponse{
 		ID:          a.ID,

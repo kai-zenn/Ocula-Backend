@@ -11,8 +11,10 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
+// ErrInvalidHash menandakan format string hash Argon2id tidak valid atau korup.
 var ErrInvalidHash = errors.New("password: invalid argon2id hash")
 
+// Params menyimpan parameter biaya komputasi memori, iterasi, dan paralelisme untuk Argon2id.
 type Params struct {
 	MemoryKiB   uint32
 	Iterations  uint32
@@ -21,11 +23,13 @@ type Params struct {
 	KeyLength   uint32
 }
 
+// Hasher mengelola pembuatan dan verifikasi hash Argon2id beserta dummy hash untuk proteksi timing attack.
 type Hasher struct {
 	params    Params
 	dummyHash string
 }
 
+// NewHasher memvalidasi parameter Argon2id dan menyiapkan dummy hash saat inisialisasi aplikasi.
 func NewHasher(p Params) (*Hasher, error) {
 	if p.SaltLength == 0 {
 		p.SaltLength = 16
@@ -45,6 +49,7 @@ func NewHasher(p Params) (*Hasher, error) {
 	return h, nil
 }
 
+// Hash menghasilkan hash Argon2id berformat standar PHC dengan salt acak 16 byte.
 func (h *Hasher) Hash(plain string) (string, error) {
 	salt := make([]byte, h.params.SaltLength)
 	if _, err := rand.Read(salt); err != nil {
@@ -59,6 +64,7 @@ func (h *Hasher) Hash(plain string) (string, error) {
 	), nil
 }
 
+// Verify membandingkan input plain text dengan hash Argon2id tersimpan secara constant-time.
 func (h *Hasher) Verify(plain, encoded string) (bool, error) {
 	p, salt, want, err := decode(encoded)
 	if err != nil {
@@ -68,10 +74,12 @@ func (h *Hasher) Verify(plain, encoded string) (bool, error) {
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
+// DummyVerify menjalankan komputasi verifikasi palsu saat akun tidak ditemukan untuk menyamakan waktu respons.
 func (h *Hasher) DummyVerify(plain string) {
 	_, _ = h.Verify(plain, h.dummyHash)
 }
 
+// decode memecah string hash Argon2id berformat PHC menjadi parameter, salt, dan kunci hash mentah.
 func decode(encoded string) (Params, []byte, []byte, error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" {

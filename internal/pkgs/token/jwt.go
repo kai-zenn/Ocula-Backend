@@ -13,19 +13,24 @@ import (
 	"github.com/google/uuid"
 )
 
+// MinSecretLength adalah panjang minimum secret HMAC-SHA256 (32 byte / 256-bit).
 const MinSecretLength = 32
 
 var (
+	// ErrInvalid menandakan token JWT tidak sah, salah tanda tangan, atau klaim tidak cocok.
 	ErrInvalid = errors.New("token: invalid")
+	// ErrExpired menandakan masa berlaku access token JWT sudah habis.
 	ErrExpired = errors.New("token: expired")
 )
 
+// Claims mendefinisikan payload kustom yang disematkan di dalam access token JWT.
 type Claims struct {
 	Role      string `json:"role"`
 	SessionID string `json:"sid"`
 	jwt.RegisteredClaims
 }
 
+// Config menyimpan konfigurasi penandatanganan dan masa berlaku access token JWT.
 type Config struct {
 	Secret    []byte
 	Issuer    string
@@ -33,12 +38,15 @@ type Config struct {
 	AccessTTL time.Duration
 }
 
+// Option mendefinisikan fungsi konfigurasi opsional untuk Manager.
 type Option func(*Manager)
 
+// WithClock menyuntikkan sumber waktu kustom ke Manager (berguna untuk pengujian unit test).
 func WithClock(now func() time.Time) Option {
 	return func(m *Manager) { m.now = now }
 }
 
+// Manager mengelola penerbitan dan verifikasi access token JWT menggunakan algoritma HS256.
 type Manager struct {
 	secret   []byte
 	issuer   string
@@ -48,6 +56,7 @@ type Manager struct {
 	parser   *jwt.Parser
 }
 
+// NewManager memvalidasi konfigurasi secret dan menginisialisasi parser JWT ketat.
 func NewManager(cfg Config, opts ...Option) (*Manager, error) {
 	if len(cfg.Secret) < MinSecretLength {
 		return nil, fmt.Errorf("token: secret must be at least %d bytes", MinSecretLength)
@@ -78,6 +87,7 @@ func NewManager(cfg Config, opts ...Option) (*Manager, error) {
 	return m, nil
 }
 
+// IssueAccessToken menandatangani access token JWT baru yang mengikat userID, sessionID, dan role.
 func (m *Manager) IssueAccessToken(userID, sessionID uuid.UUID, role string) (string, time.Time, error) {
 	now := m.now().UTC()
 	expiresAt := now.Add(m.ttl)
@@ -101,6 +111,7 @@ func (m *Manager) IssueAccessToken(userID, sessionID uuid.UUID, role string) (st
 	return signed, expiresAt, nil
 }
 
+// ParseAccessToken memverifikasi tanda tangan serta klaim JWT dan memetakan error kedaluwarsa.
 func (m *Manager) ParseAccessToken(raw string) (*Claims, error) {
 	claims := &Claims{}
 	_, err := m.parser.ParseWithClaims(raw, claims, func(*jwt.Token) (any, error) {
@@ -115,6 +126,7 @@ func (m *Manager) ParseAccessToken(raw string) (*Claims, error) {
 	return claims, nil
 }
 
+// GenerateRefreshToken membuat token acak 32 byte untuk client beserta hash SHA-256-nya untuk database.
 func GenerateRefreshToken() (raw string, hash string, err error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -124,6 +136,7 @@ func GenerateRefreshToken() (raw string, hash string, err error) {
 	return raw, HashRefreshToken(raw), nil
 }
 
+// HashRefreshToken menghitung digest SHA-256 hex dari refresh token mentah.
 func HashRefreshToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])

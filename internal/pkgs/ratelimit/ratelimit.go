@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// Limiter membatasi jumlah permintaan per kunci dalam jendela waktu geser (sliding window) secara in-memory.
 type Limiter struct {
 	mu        sync.Mutex
 	limit     int
@@ -14,6 +15,7 @@ type Limiter struct {
 	nextSweep time.Time
 }
 
+// NewLimiter membuat instance Limiter baru dengan batas jumlah hit per durasi window.
 func NewLimiter(limit int, window time.Duration) *Limiter {
 	if limit < 1 {
 		limit = 1
@@ -21,6 +23,7 @@ func NewLimiter(limit int, window time.Duration) *Limiter {
 	return &Limiter{limit: limit, window: window, hits: make(map[string][]time.Time), now: time.Now}
 }
 
+// Allow memeriksa apakah kunci masih memiliki kuota request dan mengembalikan durasi tunggu jika penuh.
 func (l *Limiter) Allow(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -44,6 +47,7 @@ func (l *Limiter) Allow(key string) (bool, time.Duration) {
 	return true, 0
 }
 
+// sweep membersihkan entri kunci yang sudah kedaluwarsa dari memori secara berkala.
 func (l *Limiter) sweep(now time.Time) {
 	if now.Before(l.nextSweep) {
 		return
@@ -57,6 +61,7 @@ func (l *Limiter) sweep(now time.Time) {
 	}
 }
 
+// FailureTracker melacak kegagalan autentikasi beruntun dan menerapkan blokir sementara (exponential backoff).
 type FailureTracker struct {
 	mu        sync.Mutex
 	threshold int
@@ -67,12 +72,14 @@ type FailureTracker struct {
 	nextSweep time.Time
 }
 
+// failureEntry menyimpan jumlah kegagalan beruntun dan batas waktu blokir untuk satu kunci.
 type failureEntry struct {
 	count        int
 	last         time.Time
 	blockedUntil time.Time
 }
 
+// NewFailureTracker membuat instance FailureTracker dengan ambang batas gagal dan durasi lockout awal/maksimum.
 func NewFailureTracker(threshold int, base, max time.Duration) *FailureTracker {
 	if threshold < 1 {
 		threshold = 1
@@ -86,6 +93,7 @@ func NewFailureTracker(threshold int, base, max time.Duration) *FailureTracker {
 	}
 }
 
+// Blocked memeriksa apakah kunci sedang dalam masa blokir dan mengembalikan sisa durasinya.
 func (t *FailureTracker) Blocked(key string) (time.Duration, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -101,6 +109,7 @@ func (t *FailureTracker) Blocked(key string) (time.Duration, bool) {
 	return 0, false
 }
 
+// RecordFailure mencatat satu kegagalan baru dan menggandakan durasi blokir jika melewati ambang batas.
 func (t *FailureTracker) RecordFailure(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -131,14 +140,17 @@ func (t *FailureTracker) RecordFailure(key string) {
 	}
 }
 
+// Reset menghapus catatan kegagalan setelah percobaan autentikasi berhasil.
 func (t *FailureTracker) Reset(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.entries, key)
 }
 
+// decay menentukan batas waktu kedaluwarsa catatan kegagalan yang tidak aktif.
 func (t *FailureTracker) decay() time.Duration { return 2 * t.max }
 
+// sweep membersihkan catatan kegagalan lama dari memori secara berkala.
 func (t *FailureTracker) sweep(now time.Time) {
 	if now.Before(t.nextSweep) {
 		return

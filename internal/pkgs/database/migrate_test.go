@@ -36,11 +36,30 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	sqlDB, _ := db.DB()
 	defer sqlDB.Close()
 
-	for _, table := range []string{"organizations", "users", "organization_memberships", "student_profiles", "student_codes", "auth_sessions"} {
+	for _, table := range []string{"accounts", "learning_spaces", "space_join_codes", "enrollments", "subjects", "topics", "materials", "quizzes", "quiz_versions", "quiz_questions", "quiz_options", "material_progress", "quiz_attempts", "quiz_attempt_answers", "learner_accessibility_settings", "devices", "calibration_sessions", "consent_records", "auth_sessions"} {
 		var exists bool
 		if err := db.WithContext(ctx).Raw("SELECT to_regclass(?) IS NOT NULL", "public."+table).Scan(&exists).Error; err != nil || !exists {
 			t.Fatalf("table %s missing after up (err=%v)", table, err)
 		}
+	}
+	for _, table := range []string{"organizations", "organization_memberships"} {
+		var exists bool
+		if err := db.WithContext(ctx).Raw("SELECT to_regclass(?) IS NOT NULL", "public."+table).Scan(&exists).Error; err != nil || exists {
+			t.Fatalf("table %s should not exist after up (exists=%v err=%v)", table, exists, err)
+		}
+	}
+	for _, table := range []string{"users", "student_profiles", "student_codes"} {
+		var exists bool
+		if err := db.WithContext(ctx).Raw("SELECT to_regclass(?) IS NOT NULL", "public."+table).Scan(&exists).Error; err != nil || exists {
+			t.Fatalf("legacy table %s should not exist after up (exists=%v err=%v)", table, exists, err)
+		}
+	}
+	var accountIDNullable string
+	if err := db.WithContext(ctx).Raw(`
+		SELECT is_nullable FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name = 'auth_sessions' AND column_name = 'account_id'
+	`).Scan(&accountIDNullable).Error; err != nil || accountIDNullable != "NO" {
+		t.Fatalf("auth_sessions.account_id nullable = %q (err=%v), want NO", accountIDNullable, err)
 	}
 
 	if err := database.MigrateDown(source, dbURL, int(version)); err != nil {
