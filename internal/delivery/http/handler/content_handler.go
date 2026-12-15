@@ -12,15 +12,17 @@ import (
 	"ocula-backend/internal/usecase"
 )
 
+// ContentHandler menangani endpoint HTTP untuk pengelolaan dan pembacaan kurikulum (subject, topic, material).
 type ContentHandler struct {
 	content usecase.IContentUsecase
 }
 
+// NewContentHandler membuat instance ContentHandler beserta use case kontennya.
 func NewContentHandler(content usecase.IContentUsecase) *ContentHandler {
 	return &ContentHandler{content: content}
 }
 
-// TEACHER — Subject
+// CreateSubject membuat mata pelajaran baru di dalam ruang belajar milik guru.
 func (h *ContentHandler) CreateSubject(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -48,6 +50,7 @@ func (h *ContentHandler) CreateSubject(c *gin.Context) {
 	response.Data(c, http.StatusCreated, result)
 }
 
+// ListSubjects mengambil daftar mata pelajaran dalam ruang belajar milik guru.
 func (h *ContentHandler) ListSubjects(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -69,6 +72,7 @@ func (h *ContentHandler) ListSubjects(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// UpdateSubject memperbarui data atau status mata pelajaran milik guru.
 func (h *ContentHandler) UpdateSubject(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -96,7 +100,7 @@ func (h *ContentHandler) UpdateSubject(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
-// TEACHER — TOPIC
+// CreateTopic membuat topik baru di dalam mata pelajaran milik guru.
 func (h *ContentHandler) CreateTopic(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -124,6 +128,7 @@ func (h *ContentHandler) CreateTopic(c *gin.Context) {
 	response.Data(c, http.StatusCreated, result)
 }
 
+// ListTopics mengambil daftar topik dalam mata pelajaran milik guru.
 func (h *ContentHandler) ListTopics(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -145,6 +150,7 @@ func (h *ContentHandler) ListTopics(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// UpdateTopic memperbarui data atau status topik milik guru.
 func (h *ContentHandler) UpdateTopic(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -172,7 +178,7 @@ func (h *ContentHandler) UpdateTopic(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
-// TEACHER — MATERIAL
+// CreateMaterial membuat materi pembelajaran baru berstatus DRAFT di dalam topik milik guru.
 func (h *ContentHandler) CreateMaterial(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -200,6 +206,7 @@ func (h *ContentHandler) CreateMaterial(c *gin.Context) {
 	response.Data(c, http.StatusCreated, result)
 }
 
+// ListTeacherMaterials mengambil seluruh materi dalam topik milik guru.
 func (h *ContentHandler) ListTeacherMaterials(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -221,6 +228,7 @@ func (h *ContentHandler) ListTeacherMaterials(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// GetTeacherMaterial mengambil detail materi tertentu milik guru.
 func (h *ContentHandler) GetTeacherMaterial(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -242,6 +250,7 @@ func (h *ContentHandler) GetTeacherMaterial(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// UpdateMaterial memperbarui isi materi DRAFT atau mengarsipkan materi milik guru.
 func (h *ContentHandler) UpdateMaterial(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -269,6 +278,7 @@ func (h *ContentHandler) UpdateMaterial(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// PublishMaterial mempublikasikan materi DRAFT agar dapat diakses oleh siswa.
 func (h *ContentHandler) PublishMaterial(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -290,7 +300,7 @@ func (h *ContentHandler) PublishMaterial(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
-// STUDENT — READ CONTENT
+// ListStudentSubjects mengambil daftar mata pelajaran aktif dalam ruang belajar yang diikuti siswa.
 func (h *ContentHandler) ListStudentSubjects(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -312,6 +322,7 @@ func (h *ContentHandler) ListStudentSubjects(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// ListStudentTopics mengambil daftar topik aktif dalam mata pelajaran yang diikuti siswa.
 func (h *ContentHandler) ListStudentTopics(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -333,6 +344,7 @@ func (h *ContentHandler) ListStudentTopics(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// ListStudentMaterials mengambil daftar materi terbit dalam topik yang diikuti siswa.
 func (h *ContentHandler) ListStudentMaterials(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -354,6 +366,7 @@ func (h *ContentHandler) ListStudentMaterials(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// GetStudentMaterial mengambil detail materi berstatus PUBLISHED untuk dibaca siswa.
 func (h *ContentHandler) GetStudentMaterial(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {

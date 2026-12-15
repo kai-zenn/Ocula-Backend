@@ -12,14 +12,17 @@ import (
 	"ocula-backend/internal/usecase"
 )
 
+// EnrollmentHandler menangani endpoint HTTP untuk pendaftaran, riwayat, dan pengelolaan anggota ruang belajar.
 type EnrollmentHandler struct {
 	enrollment usecase.IEnrollmentUsecase
 }
 
+// NewEnrollmentHandler membuat instance EnrollmentHandler beserta use case enrollment-nya.
 func NewEnrollmentHandler(enrollment usecase.IEnrollmentUsecase) *EnrollmentHandler {
 	return &EnrollmentHandler{enrollment: enrollment}
 }
 
+// Join memproses permintaan siswa bergabung ke ruang belajar menggunakan kode undangan.
 func (h *EnrollmentHandler) Join(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -42,6 +45,7 @@ func (h *EnrollmentHandler) Join(c *gin.Context) {
 	response.Data(c, http.StatusCreated, result)
 }
 
+// ListMine mengembalikan seluruh riwayat keikutsertaan ruang belajar milik siswa.
 func (h *EnrollmentHandler) ListMine(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -58,6 +62,7 @@ func (h *EnrollmentHandler) ListMine(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// Leave memproses permintaan siswa keluar dari ruang belajar yang sedang diikuti.
 func (h *EnrollmentHandler) Leave(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -79,6 +84,7 @@ func (h *EnrollmentHandler) Leave(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// ListBySpace mengembalikan daftar siswa yang terdaftar pada ruang belajar milik guru.
 func (h *EnrollmentHandler) ListBySpace(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {
@@ -100,6 +106,7 @@ func (h *EnrollmentHandler) ListBySpace(c *gin.Context) {
 	response.Data(c, http.StatusOK, result)
 }
 
+// Remove memproses permintaan guru mengeluarkan siswa dari ruang belajarnya.
 func (h *EnrollmentHandler) Remove(c *gin.Context) {
 	principal, ok := middleware.PrincipalFrom(c)
 	if !ok {

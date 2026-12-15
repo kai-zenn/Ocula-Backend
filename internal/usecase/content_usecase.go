@@ -17,6 +17,7 @@ import (
 	"ocula-backend/internal/repository"
 )
 
+// IContentUsecase mendefinisikan operasi bisnis pengelolaan dan pembacaan subject, topic, serta material.
 type IContentUsecase interface {
 	CreateSubject(ctx context.Context, p *response.Principal, spaceID uuid.UUID, req request.CreateSubjectRequest) (*response.SubjectResponse, error)
 	ListSubjects(ctx context.Context, p *response.Principal, spaceID uuid.UUID) ([]response.SubjectResponse, error)
@@ -30,13 +31,13 @@ type IContentUsecase interface {
 	UpdateMaterial(ctx context.Context, p *response.Principal, materialID uuid.UUID, req request.UpdateMaterialRequest) (*response.MaterialResponse, error)
 	PublishMaterial(ctx context.Context, p *response.Principal, materialID uuid.UUID) (*response.MaterialResponse, error)
 
-	
 	ListStudentSubjects(ctx context.Context, p *response.Principal, spaceID uuid.UUID) ([]response.SubjectResponse, error)
 	ListStudentTopics(ctx context.Context, p *response.Principal, subjectID uuid.UUID) ([]response.TopicResponse, error)
 	ListStudentMaterials(ctx context.Context, p *response.Principal, topicID uuid.UUID) ([]response.MaterialResponse, error)
 	GetStudentMaterial(ctx context.Context, p *response.Principal, materialID uuid.UUID) (*response.MaterialResponse, error)
 }
 
+// ContentUsecase mengimplementasikan pengelolaan kurikulum guru dan akses materi terbit untuk siswa.
 type ContentUsecase struct {
 	spaceRepo      repository.ILearningSpaceRepository
 	enrollmentRepo repository.IEnrollmentRepository
@@ -46,6 +47,7 @@ type ContentUsecase struct {
 	now            func() time.Time
 }
 
+// NewContentUsecase membuat instance ContentUsecase beserta dependensi repositorinya.
 func NewContentUsecase(
 	spaceRepo repository.ILearningSpaceRepository,
 	enrollmentRepo repository.IEnrollmentRepository,
@@ -70,7 +72,7 @@ func NewContentUsecase(
 
 var _ IContentUsecase = (*ContentUsecase)(nil)
 
-// TEACHER — SUBJECT
+// CreateSubject membuat mata pelajaran baru berstatus ACTIVE di dalam ruang belajar milik guru.
 func (u *ContentUsecase) CreateSubject(
 	ctx context.Context,
 	p *response.Principal,
@@ -109,6 +111,7 @@ func (u *ContentUsecase) CreateSubject(
 	return toSubjectResponse(*subject), nil
 }
 
+// ListSubjects mengambil seluruh mata pelajaran dalam ruang belajar milik guru (termasuk yang diarsipkan).
 func (u *ContentUsecase) ListSubjects(
 	ctx context.Context,
 	p *response.Principal,
@@ -130,6 +133,7 @@ func (u *ContentUsecase) ListSubjects(
 	return res, nil
 }
 
+// UpdateSubject memperbarui judul, deskripsi, posisi urutan, atau status mata pelajaran milik guru.
 func (u *ContentUsecase) UpdateSubject(
 	ctx context.Context,
 	p *response.Principal,
@@ -180,7 +184,7 @@ func (u *ContentUsecase) UpdateSubject(
 	return toSubjectResponse(*subject), nil
 }
 
-// TEACHER — TOPIC
+// CreateTopic membuat topik baru berstatus ACTIVE di dalam mata pelajaran milik guru.
 func (u *ContentUsecase) CreateTopic(
 	ctx context.Context,
 	p *response.Principal,
@@ -227,6 +231,7 @@ func (u *ContentUsecase) CreateTopic(
 	return toTopicResponse(*topic), nil
 }
 
+// ListTopics mengambil seluruh daftar topik di bawah mata pelajaran milik guru.
 func (u *ContentUsecase) ListTopics(
 	ctx context.Context,
 	p *response.Principal,
@@ -248,6 +253,7 @@ func (u *ContentUsecase) ListTopics(
 	return res, nil
 }
 
+// UpdateTopic memperbarui judul, deskripsi, posisi urutan, atau status topik milik guru.
 func (u *ContentUsecase) UpdateTopic(
 	ctx context.Context,
 	p *response.Principal,
@@ -298,7 +304,7 @@ func (u *ContentUsecase) UpdateTopic(
 	return toTopicResponse(*topic), nil
 }
 
-// TEACHER — MATERIAL
+// CreateMaterial membuat materi pembelajaran baru berstatus DRAFT di dalam topik milik guru.
 func (u *ContentUsecase) CreateMaterial(
 	ctx context.Context,
 	p *response.Principal,
@@ -352,6 +358,7 @@ func (u *ContentUsecase) CreateMaterial(
 	return toMaterialResponse(*material), nil
 }
 
+// ListTeacherMaterials mengambil seluruh materi (DRAFT, PUBLISHED, ARCHIVED) pada topik milik guru.
 func (u *ContentUsecase) ListTeacherMaterials(
 	ctx context.Context,
 	p *response.Principal,
@@ -373,6 +380,7 @@ func (u *ContentUsecase) ListTeacherMaterials(
 	return res, nil
 }
 
+// GetTeacherMaterial mengambil detail satu materi milik guru beserta konten JSON lengkapnya.
 func (u *ContentUsecase) GetTeacherMaterial(
 	ctx context.Context,
 	p *response.Principal,
@@ -386,6 +394,7 @@ func (u *ContentUsecase) GetTeacherMaterial(
 	return toMaterialResponse(*material), nil
 }
 
+// UpdateMaterial memperbarui isi materi selama masih DRAFT atau mengarsipkan materi menjadi ARCHIVED.
 func (u *ContentUsecase) UpdateMaterial(
 	ctx context.Context,
 	p *response.Principal,
@@ -452,6 +461,7 @@ func (u *ContentUsecase) UpdateMaterial(
 	return toMaterialResponse(*material), nil
 }
 
+// PublishMaterial mempublikasikan materi berstatus DRAFT menjadi PUBLISHED agar dapat diakses siswa.
 func (u *ContentUsecase) PublishMaterial(
 	ctx context.Context,
 	p *response.Principal,
@@ -479,7 +489,7 @@ func (u *ContentUsecase) PublishMaterial(
 	return toMaterialResponse(*material), nil
 }
 
-// STUDENT — READ CONTENT
+// ListStudentSubjects mengambil daftar mata pelajaran ACTIVE pada ruang belajar tempat siswa terdaftar aktif.
 func (u *ContentUsecase) ListStudentSubjects(
 	ctx context.Context,
 	p *response.Principal,
@@ -512,6 +522,7 @@ func (u *ContentUsecase) ListStudentSubjects(
 	return res, nil
 }
 
+// ListStudentTopics mengambil daftar topik ACTIVE dalam mata pelajaran yang dapat diakses siswa.
 func (u *ContentUsecase) ListStudentTopics(
 	ctx context.Context,
 	p *response.Principal,
@@ -544,6 +555,7 @@ func (u *ContentUsecase) ListStudentTopics(
 	return res, nil
 }
 
+// ListStudentMaterials mengambil daftar materi berstatus PUBLISHED dalam topik aktif untuk siswa.
 func (u *ContentUsecase) ListStudentMaterials(
 	ctx context.Context,
 	p *response.Principal,
@@ -584,6 +596,7 @@ func (u *ContentUsecase) ListStudentMaterials(
 	return res, nil
 }
 
+// GetStudentMaterial mengambil detail materi berstatus PUBLISHED jika siswa terdaftar aktif di ruang belajarnya.
 func (u *ContentUsecase) GetStudentMaterial(
 	ctx context.Context,
 	p *response.Principal,
@@ -623,7 +636,7 @@ func (u *ContentUsecase) GetStudentMaterial(
 	return toMaterialResponse(*material), nil
 }
 
-// HELPERS & MAPPERS
+// normalizeOptionalString membersihkan spasi berlebih dan mengembalikan nil jika string kosong.
 func normalizeOptionalString(s *string) *string {
 	if s == nil {
 		return nil
@@ -635,6 +648,7 @@ func normalizeOptionalString(s *string) *string {
 	return &trimmed
 }
 
+// normalizeContentJSON memvalidasi bahwa payload content_json merupakan objek JSON yang sah.
 func normalizeContentJSON(raw json.RawMessage, allowEmptyDefault bool) (json.RawMessage, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
@@ -649,6 +663,7 @@ func normalizeContentJSON(raw json.RawMessage, allowEmptyDefault bool) (json.Raw
 	return json.RawMessage(trimmed), nil
 }
 
+// toSubjectResponse memetakan entity Subject menjadi DTO SubjectResponse.
 func toSubjectResponse(s entity.Subject) *response.SubjectResponse {
 	return &response.SubjectResponse{
 		ID:              s.ID,
@@ -662,6 +677,7 @@ func toSubjectResponse(s entity.Subject) *response.SubjectResponse {
 	}
 }
 
+// toTopicResponse memetakan entity Topic menjadi DTO TopicResponse.
 func toTopicResponse(t entity.Topic) *response.TopicResponse {
 	return &response.TopicResponse{
 		ID:          t.ID,
@@ -675,6 +691,7 @@ func toTopicResponse(t entity.Topic) *response.TopicResponse {
 	}
 }
 
+// toMaterialResponse memetakan entity Material menjadi DTO MaterialResponse.
 func toMaterialResponse(m entity.Material) *response.MaterialResponse {
 	return &response.MaterialResponse{
 		ID:                m.ID,
