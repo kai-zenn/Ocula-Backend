@@ -15,6 +15,7 @@ import (
 	"ocula-backend/internal/repository"
 )
 
+// IEnrollmentUsecase mendefinisikan operasi bisnis keikutsertaan siswa pada ruang belajar.
 type IEnrollmentUsecase interface {
 	Join(ctx context.Context, p *response.Principal, req request.JoinLearningSpaceRequest) (*response.EnrollmentResponse, error)
 	ListMine(ctx context.Context, p *response.Principal) ([]response.EnrollmentResponse, error)
@@ -23,6 +24,7 @@ type IEnrollmentUsecase interface {
 	Remove(ctx context.Context, p *response.Principal, enrollmentID uuid.UUID) (*response.EnrollmentResponse, error)
 }
 
+// EnrollmentUsecase mengimplementasikan alur join kode undangan, keluar mandiri, dan pengelolaan anggota ruang belajar.
 type EnrollmentUsecase struct {
 	txManager      repository.TxManager
 	spaceRepo      repository.ILearningSpaceRepository
@@ -30,6 +32,7 @@ type EnrollmentUsecase struct {
 	now            func() time.Time
 }
 
+// NewEnrollmentUsecase membuat instance EnrollmentUsecase beserta dependensi transaksi dan repositorinya.
 func NewEnrollmentUsecase(
 	txManager repository.TxManager,
 	spaceRepo repository.ILearningSpaceRepository,
@@ -50,6 +53,7 @@ func NewEnrollmentUsecase(
 
 var _ IEnrollmentUsecase = (*EnrollmentUsecase)(nil)
 
+// Join memvalidasi kode undangan secara atomik, membuat enrollment ACTIVE, dan menambah counter pemakaian kode.
 func (u *EnrollmentUsecase) Join(
 	ctx context.Context,
 	p *response.Principal,
@@ -140,6 +144,7 @@ func (u *EnrollmentUsecase) Join(
 	return toEnrollmentResponse(*created), nil
 }
 
+// ListMine mengambil seluruh riwayat keikutsertaan ruang belajar milik siswa yang sedang login.
 func (u *EnrollmentUsecase) ListMine(ctx context.Context, p *response.Principal) ([]response.EnrollmentResponse, error) {
 	if p == nil || p.Role != entity.RoleStudent {
 		return nil, apperr.Forbidden()
@@ -157,6 +162,7 @@ func (u *EnrollmentUsecase) ListMine(ctx context.Context, p *response.Principal)
 	return res, nil
 }
 
+// Leave mengubah status enrollment aktif milik siswa menjadi LEFT.
 func (u *EnrollmentUsecase) Leave(
 	ctx context.Context,
 	p *response.Principal,
@@ -194,6 +200,7 @@ func (u *EnrollmentUsecase) Leave(
 	return toEnrollmentResponse(*enrollment), nil
 }
 
+// ListBySpace mengambil daftar seluruh enrollment siswa dalam suatu ruang belajar milik guru.
 func (u *EnrollmentUsecase) ListBySpace(
 	ctx context.Context,
 	p *response.Principal,
@@ -215,6 +222,7 @@ func (u *EnrollmentUsecase) ListBySpace(
 	return res, nil
 }
 
+// Remove mengeluarkan siswa dari ruang belajar dengan mengubah status enrollment aktif menjadi REMOVED.
 func (u *EnrollmentUsecase) Remove(
 	ctx context.Context,
 	p *response.Principal,
@@ -248,6 +256,7 @@ func (u *EnrollmentUsecase) Remove(
 	return toEnrollmentResponse(*enrollment), nil
 }
 
+// toEnrollmentResponse memetakan entity Enrollment menjadi DTO EnrollmentResponse.
 func toEnrollmentResponse(e entity.Enrollment) *response.EnrollmentResponse {
 	return &response.EnrollmentResponse{
 		ID:               e.ID,

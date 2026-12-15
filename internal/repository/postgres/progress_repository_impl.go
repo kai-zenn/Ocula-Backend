@@ -11,14 +11,17 @@ import (
 	"ocula-backend/internal/repository"
 )
 
+// materialProgressRepo mengimplementasikan IMaterialProgressRepository menggunakan GORM dan PostgreSQL.
 type materialProgressRepo struct {
 	db *gorm.DB
 }
 
+// NewMaterialProgressRepository membuat instance repository untuk tabel material_progress.
 func NewMaterialProgressRepository(db *gorm.DB) repository.IMaterialProgressRepository {
 	return &materialProgressRepo{db: db}
 }
 
+// FindByEnrollmentAndMaterial mengambil catatan progres belajar siswa pada materi tertentu.
 func (r *materialProgressRepo) FindByEnrollmentAndMaterial(
 	ctx context.Context,
 	enrollmentID uuid.UUID,
@@ -33,6 +36,7 @@ func (r *materialProgressRepo) FindByEnrollmentAndMaterial(
 	return &progress, nil
 }
 
+// Upsert menyimpan atau memperbarui progres belajar siswa secara idempoten berdasarkan enrollment dan materi.
 func (r *materialProgressRepo) Upsert(ctx context.Context, progress *entity.MaterialProgress) error {
 	return r.db.WithContext(ctx).
 		Clauses(clause.OnConflict{
@@ -51,6 +55,7 @@ func (r *materialProgressRepo) Upsert(ctx context.Context, progress *entity.Mate
 		Create(progress).Error
 }
 
+// ListByEnrollmentID mengambil seluruh riwayat progres materi milik satu enrollment.
 func (r *materialProgressRepo) ListByEnrollmentID(ctx context.Context, enrollmentID uuid.UUID) ([]entity.MaterialProgress, error) {
 	list := make([]entity.MaterialProgress, 0)
 	if err := r.db.WithContext(ctx).
@@ -62,6 +67,7 @@ func (r *materialProgressRepo) ListByEnrollmentID(ctx context.Context, enrollmen
 	return list, nil
 }
 
+// CountCompletedByLearningSpaceID menghitung total materi berstatus COMPLETED di dalam satu ruang belajar.
 func (r *materialProgressRepo) CountCompletedByLearningSpaceID(ctx context.Context, spaceID uuid.UUID) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).

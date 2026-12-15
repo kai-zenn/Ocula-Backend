@@ -14,18 +14,22 @@ import (
 	"ocula-backend/internal/repository"
 )
 
-type accountRepo struct{ 
-  db *gorm.DB 
+// accountRepo mengimplementasikan IAccountRepository menggunakan GORM dan PostgreSQL.
+type accountRepo struct {
+	db *gorm.DB
 }
 
+// NewAccountRepository membuat instance repository untuk tabel accounts.
 func NewAccountRepository(db *gorm.DB) repository.IAccountRepository {
 	return &accountRepo{db: db}
 }
 
+// Create menyimpan record akun guru atau siswa baru ke database.
 func (r *accountRepo) Create(ctx context.Context, account *entity.Account) error {
 	return r.db.WithContext(ctx).Create(account).Error
 }
 
+// FindByID mencari akun berdasarkan primary key UUID.
 func (r *accountRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.Account, error) {
 	var account entity.Account
 	if err := r.db.WithContext(ctx).Where("id = ?", id).Take(&account).Error; err != nil {
@@ -34,6 +38,7 @@ func (r *accountRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.Accou
 	return &account, nil
 }
 
+// FindByEmail mencari akun berdasarkan alamat email secara case-insensitive.
 func (r *accountRepo) FindByEmail(ctx context.Context, email string) (*entity.Account, error) {
 	var account entity.Account
 	if err := r.db.WithContext(ctx).
@@ -44,6 +49,7 @@ func (r *accountRepo) FindByEmail(ctx context.Context, email string) (*entity.Ac
 	return &account, nil
 }
 
+// FindByStudentCode mencari akun siswa berdasarkan kode siswa unik.
 func (r *accountRepo) FindByStudentCode(ctx context.Context, code string) (*entity.Account, error) {
 	var account entity.Account
 	if err := r.db.WithContext(ctx).
@@ -54,16 +60,22 @@ func (r *accountRepo) FindByStudentCode(ctx context.Context, code string) (*enti
 	return &account, nil
 }
 
-type sessionRepo struct{ db *gorm.DB }
+// sessionRepo mengimplementasikan ISessionRepository menggunakan GORM dan PostgreSQL.
+type sessionRepo struct {
+	db *gorm.DB
+}
 
+// NewSessionRepository membuat instance repository untuk tabel auth_sessions.
 func NewSessionRepository(db *gorm.DB) repository.ISessionRepository {
 	return &sessionRepo{db: db}
 }
 
+// Create menyimpan sesi autentikasi dan hash refresh token baru ke database.
 func (r *sessionRepo) Create(ctx context.Context, s *entity.AuthSession) error {
 	return r.db.WithContext(ctx).Create(s).Error
 }
 
+// FindByID mengambil sesi autentikasi berdasarkan ID sesi.
 func (r *sessionRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.AuthSession, error) {
 	var s entity.AuthSession
 	if err := r.db.WithContext(ctx).Where("id = ?", id).Take(&s).Error; err != nil {
@@ -72,6 +84,7 @@ func (r *sessionRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.AuthS
 	return &s, nil
 }
 
+// FindByTokenHashForUpdate mengambil sesi berdasarkan hash refresh token dengan kunci baris FOR UPDATE.
 func (r *sessionRepo) FindByTokenHashForUpdate(ctx context.Context, tokenHash string) (*entity.AuthSession, error) {
 	var s entity.AuthSession
 	if err := r.db.WithContext(ctx).
@@ -83,6 +96,7 @@ func (r *sessionRepo) FindByTokenHashForUpdate(ctx context.Context, tokenHash st
 	return &s, nil
 }
 
+// MarkRotated menandai sesi lama telah dicabut dan digantikan oleh sesi baru saat rotasi token.
 func (r *sessionRepo) MarkRotated(ctx context.Context, id, replacedBy uuid.UUID, at time.Time) error {
 	res := r.db.WithContext(ctx).
 		Model(&entity.AuthSession{}).
@@ -101,6 +115,7 @@ func (r *sessionRepo) MarkRotated(ctx context.Context, id, replacedBy uuid.UUID,
 	return nil
 }
 
+// RevokeFamily mencabut seluruh sesi aktif yang tergabung dalam satu family_id.
 func (r *sessionRepo) RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Model(&entity.AuthSession{}).
@@ -112,5 +127,4 @@ func (r *sessionRepo) RevokeFamily(ctx context.Context, familyID uuid.UUID, at t
 var (
 	_ repository.IAccountRepository = (*accountRepo)(nil)
 	_ repository.ISessionRepository = (*sessionRepo)(nil)
-	_ repository.TxManager          = (*gormTxManager)(nil)
 )

@@ -16,17 +16,20 @@ import (
 	"ocula-backend/internal/repository"
 )
 
+// PasswordInterface mendefinisikan kontrak hashing dan verifikasi kata sandi/PIN.
 type PasswordInterface interface {
 	Hash(plain string) (string, error)
 	Verify(plain, encoded string) (bool, error)
 	DummyVerify(plain string)
 }
 
+// JWTInterface mendefinisikan kontrak penerbitan dan pembacaan access token JWT.
 type JWTInterface interface {
 	IssueAccessToken(userID, sessionID uuid.UUID, role string) (string, time.Time, error)
 	ParseAccessToken(raw string) (*token.Claims, error)
 }
 
+// IAuthUsecase mendefinisikan operasi bisnis autentikasi guru dan siswa.
 type IAuthUsecase interface {
 	TeacherLogin(ctx context.Context, in request.TeacherLoginRequest) (*response.AuthResult, error)
 	StudentLogin(ctx context.Context, in request.StudentLoginRequest) (*response.AuthResult, error)
@@ -38,6 +41,7 @@ type IAuthUsecase interface {
 	Me(ctx context.Context, p *response.Principal) (*response.MeResult, error)
 }
 
+// AuthUsecase mengorkestrasi registrasi, login, rotasi sesi, dan validasi token.
 type AuthUsecase struct {
 	accountRepo repository.IAccountRepository
 	txManager   repository.TxManager
@@ -51,6 +55,7 @@ type AuthUsecase struct {
 	sessionRepo repository.ISessionRepository
 }
 
+// NewAuthUsecase membuat instance AuthUsecase beserta dependensi repositori dan keamanannya.
 func NewAuthUsecase(
 	accountRepo repository.IAccountRepository,
 	sessionRepo repository.ISessionRepository,
@@ -81,6 +86,7 @@ func NewAuthUsecase(
 
 var _ IAuthUsecase = (*AuthUsecase)(nil)
 
+// TeacherLogin memverifikasi kredensial email dan password guru serta menerbitkan sesi baru.
 func (u *AuthUsecase) TeacherLogin(ctx context.Context, in request.TeacherLoginRequest) (*response.AuthResult, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	key := "teacher|" + email
@@ -100,6 +106,7 @@ func (u *AuthUsecase) TeacherLogin(ctx context.Context, in request.TeacherLoginR
 	return u.login(ctx, key, in.Password, account)
 }
 
+// StudentLogin memverifikasi kode siswa dan PIN serta menerbitkan sesi baru.
 func (u *AuthUsecase) StudentLogin(ctx context.Context, in request.StudentLoginRequest) (*response.AuthResult, error) {
 	code := strings.ToUpper(strings.TrimSpace(in.StudentCode))
 	key := "student|" + strings.ToLower(code)
@@ -119,6 +126,7 @@ func (u *AuthUsecase) StudentLogin(ctx context.Context, in request.StudentLoginR
 	return u.login(ctx, key, in.PIN, account)
 }
 
+// TeacherRegister mendaftarkan akun guru baru dan langsung membuat sesi login awal.
 func (u *AuthUsecase) TeacherRegister(ctx context.Context, req request.RegisterTeacherRequest) (*response.AuthResult, error) {
 	displayName := strings.TrimSpace(req.DisplayName)
 	email := strings.ToLower(strings.TrimSpace(req.Email))
@@ -185,6 +193,7 @@ func (u *AuthUsecase) TeacherRegister(ctx context.Context, req request.RegisterT
 	return result, nil
 }
 
+// StudentRegister mendaftarkan akun siswa baru dengan PIN dan langsung membuat sesi awal.
 func (u *AuthUsecase) StudentRegister(ctx context.Context, req request.RegisterStudentRequest) (*response.AuthResult, error) {
 	displayName := strings.TrimSpace(req.DisplayName)
 	studentCode := strings.ToUpper(strings.TrimSpace(req.StudentCode))
@@ -255,6 +264,7 @@ func (u *AuthUsecase) StudentRegister(ctx context.Context, req request.RegisterS
 	return result, nil
 }
 
+// login memverifikasi hash rahasia, memeriksa status akun, dan menerbitkan pasangan token baru.
 func (u *AuthUsecase) login(ctx context.Context, key, secret string, account *entity.Account) (*response.AuthResult, error) {
 	var encoded *string
 	if account.Role == entity.RoleTeacher {
@@ -295,6 +305,7 @@ func (u *AuthUsecase) login(ctx context.Context, key, secret string, account *en
 	return result, nil
 }
 
+// issueSession menyimpan sesi refresh token ke database dan menandatangani access token JWT.
 func (u *AuthUsecase) issueSession(
 	ctx context.Context,
 	r repository.RepoSet,
@@ -333,6 +344,7 @@ func (u *AuthUsecase) issueSession(
 	}, session, nil
 }
 
+// Refresh merotasi refresh token dan mencabut seluruh family sesi jika terdeteksi replay token lama.
 func (u *AuthUsecase) Refresh(ctx context.Context, rawToken string) (*response.AuthResult, error) {
 	hash := token.HashRefreshToken(rawToken)
 
@@ -402,6 +414,7 @@ func (u *AuthUsecase) Refresh(ctx context.Context, rawToken string) (*response.A
 	return result, nil
 }
 
+// Logout mencabut seluruh sesi dalam satu family berdasarkan refresh token yang dikirim.
 func (u *AuthUsecase) Logout(ctx context.Context, rawToken string) error {
 	hash := token.HashRefreshToken(rawToken)
 
@@ -422,6 +435,7 @@ func (u *AuthUsecase) Logout(ctx context.Context, rawToken string) error {
 	return nil
 }
 
+// Authenticate memvalidasi access token JWT serta memastikan sesi dan akun di database masih aktif.
 func (u *AuthUsecase) Authenticate(ctx context.Context, rawAccessToken string) (*response.Principal, error) {
 	claims, err := u.tokens.ParseAccessToken(rawAccessToken)
 	if err != nil {
@@ -468,6 +482,7 @@ func (u *AuthUsecase) Authenticate(ctx context.Context, rawAccessToken string) (
 	return &response.Principal{UserID: accountID, SessionID: sessionID, Role: account.Role}, nil
 }
 
+// Me mengambil profil akun milik pengguna yang sedang terautentikasi.
 func (u *AuthUsecase) Me(ctx context.Context, p *response.Principal) (*response.MeResult, error) {
 	account, err := u.accountRepo.FindByID(ctx, p.UserID)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -479,6 +494,7 @@ func (u *AuthUsecase) Me(ctx context.Context, p *response.Principal) (*response.
 	return &response.MeResult{User: userInfo(account)}, nil
 }
 
+// userInfo memetakan entity Account menjadi DTO AuthenticatedUser.
 func userInfo(account *entity.Account) response.AuthenticatedUser {
 	return response.AuthenticatedUser{
 		ID: account.ID, DisplayName: account.DisplayName, Email: account.Email,
@@ -487,6 +503,7 @@ func userInfo(account *entity.Account) response.AuthenticatedUser {
 	}
 }
 
+// loginLookupError menjalankan DummyVerify saat akun tidak ditemukan untuk mencegah timing attack.
 func (u *AuthUsecase) loginLookupError(key, secret string, err error) (*response.AuthResult, error) {
 	if !errors.Is(err, repository.ErrNotFound) {
 		return nil, apperr.Internal(err)

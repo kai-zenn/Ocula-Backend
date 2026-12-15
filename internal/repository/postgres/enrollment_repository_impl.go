@@ -11,18 +11,22 @@ import (
 	"ocula-backend/internal/repository"
 )
 
+// enrollmentRepo mengimplementasikan IEnrollmentRepository menggunakan GORM dan PostgreSQL.
 type enrollmentRepo struct {
 	db *gorm.DB
 }
 
+// NewEnrollmentRepository membuat instance repository untuk tabel enrollments.
 func NewEnrollmentRepository(db *gorm.DB) repository.IEnrollmentRepository {
 	return &enrollmentRepo{db: db}
 }
 
+// Create menyimpan record keikutsertaan siswa baru ke ruang belajar.
 func (r *enrollmentRepo) Create(ctx context.Context, enrollment *entity.Enrollment) error {
 	return mapErr(r.db.WithContext(ctx).Create(enrollment).Error)
 }
 
+// FindByID mengambil data enrollment berdasarkan primary key UUID.
 func (r *enrollmentRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.Enrollment, error) {
 	var enrollment entity.Enrollment
 	if err := r.db.WithContext(ctx).Where("id = ?", id).Take(&enrollment).Error; err != nil {
@@ -31,6 +35,7 @@ func (r *enrollmentRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.En
 	return &enrollment, nil
 }
 
+// FindActiveByStudentAndSpace mencari enrollment aktif milik siswa pada ruang belajar tertentu.
 func (r *enrollmentRepo) FindActiveByStudentAndSpace(ctx context.Context, studentID, spaceID uuid.UUID) (*entity.Enrollment, error) {
 	var enrollment entity.Enrollment
 	if err := r.db.WithContext(ctx).
@@ -41,6 +46,7 @@ func (r *enrollmentRepo) FindActiveByStudentAndSpace(ctx context.Context, studen
 	return &enrollment, nil
 }
 
+// ListByStudentID mengambil seluruh riwayat enrollment milik siswa tertentu.
 func (r *enrollmentRepo) ListByStudentID(ctx context.Context, studentID uuid.UUID) ([]entity.Enrollment, error) {
 	enrollments := make([]entity.Enrollment, 0)
 	if err := r.db.WithContext(ctx).
@@ -52,6 +58,7 @@ func (r *enrollmentRepo) ListByStudentID(ctx context.Context, studentID uuid.UUI
 	return enrollments, nil
 }
 
+// ListByLearningSpaceID mengambil seluruh daftar enrollment pada ruang belajar tertentu.
 func (r *enrollmentRepo) ListByLearningSpaceID(ctx context.Context, spaceID uuid.UUID) ([]entity.Enrollment, error) {
 	enrollments := make([]entity.Enrollment, 0)
 	if err := r.db.WithContext(ctx).
@@ -63,6 +70,7 @@ func (r *enrollmentRepo) ListByLearningSpaceID(ctx context.Context, spaceID uuid
 	return enrollments, nil
 }
 
+// UpdateStatus mengubah status enrollment aktif menjadi LEFT atau REMOVED beserta waktu berakhirnya.
 func (r *enrollmentRepo) UpdateStatus(ctx context.Context, id uuid.UUID, status string, endedAt time.Time) error {
 	res := r.db.WithContext(ctx).
 		Model(&entity.Enrollment{}).

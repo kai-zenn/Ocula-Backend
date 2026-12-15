@@ -12,9 +12,13 @@ import (
 	"ocula-backend/internal/repository"
 )
 
-// Helper Learning space, join space code, and enrollment
-func requireOwnedSpace(ctx context.Context,
-	spaceRepo repository.ILearningSpaceRepository, p *response.Principal, spaceID uuid.UUID) (*entity.LearningSpace, error) {
+// requireOwnedSpace memverifikasi bahwa caller adalah TEACHER pemilik ruang belajar terkait.
+func requireOwnedSpace(
+	ctx context.Context,
+	spaceRepo repository.ILearningSpaceRepository,
+	p *response.Principal,
+	spaceID uuid.UUID,
+) (*entity.LearningSpace, error) {
 	if p == nil || p.Role != entity.RoleTeacher {
 		return nil, apperr.Forbidden()
 	}
@@ -34,7 +38,13 @@ func requireOwnedSpace(ctx context.Context,
 	return space, nil
 }
 
-func requireActiveEnrollment(ctx context.Context, repo repository.IEnrollmentRepository, p *response.Principal, spaceID uuid.UUID) (*entity.Enrollment, error) {
+// requireActiveEnrollment memverifikasi bahwa caller adalah STUDENT dengan enrollment ACTIVE di ruang belajar tersebut.
+func requireActiveEnrollment(
+	ctx context.Context,
+	repo repository.IEnrollmentRepository,
+	p *response.Principal,
+	spaceID uuid.UUID,
+) (*entity.Enrollment, error) {
 	if p == nil || p.Role != entity.RoleStudent {
 		return nil, apperr.Forbidden()
 	}
@@ -50,7 +60,13 @@ func requireActiveEnrollment(ctx context.Context, repo repository.IEnrollmentRep
 	return enrollment, nil
 }
 
-func requireOwnedEnrollment(ctx context.Context, repo repository.IEnrollmentRepository, p *response.Principal, enrollmentID uuid.UUID) (*entity.Enrollment, error) {
+// requireOwnedEnrollment memverifikasi bahwa data enrollment dimiliki oleh STUDENT yang sedang login.
+func requireOwnedEnrollment(
+	ctx context.Context,
+	repo repository.IEnrollmentRepository,
+	p *response.Principal,
+	enrollmentID uuid.UUID,
+) (*entity.Enrollment, error) {
 	if p == nil || p.Role != entity.RoleStudent {
 		return nil, apperr.Forbidden()
 	}
@@ -70,7 +86,7 @@ func requireOwnedEnrollment(ctx context.Context, repo repository.IEnrollmentRepo
 	return enrollment, nil
 }
 
-// Helper Content for Learning Space
+// requireOwnedSubject memverifikasi bahwa caller adalah TEACHER pemilik ruang belajar induk dari subject.
 func requireOwnedSubject(
 	ctx context.Context,
 	subjectRepo repository.ISubjectRepository,
@@ -93,6 +109,7 @@ func requireOwnedSubject(
 	return subject, nil
 }
 
+// requireOwnedTopic memverifikasi bahwa caller adalah TEACHER pemilik ruang belajar induk dari topic.
 func requireOwnedTopic(
 	ctx context.Context,
 	topicRepo repository.ITopicRepository,
@@ -116,7 +133,7 @@ func requireOwnedTopic(
 	return topic, nil
 }
 
-// requireOwnedMaterial memastikan caller adalah TEACHER pemilik learning space induk dari material.
+// requireOwnedMaterial memverifikasi bahwa caller adalah TEACHER pemilik ruang belajar induk dari material.
 func requireOwnedMaterial(
 	ctx context.Context,
 	materialRepo repository.IMaterialRepository,
@@ -141,7 +158,7 @@ func requireOwnedMaterial(
 	return material, nil
 }
 
-// materialSpaceID menelusuri material -> topic -> subject -> learning_space_id.
+// materialSpaceID menelusuri relasi material -> topic -> subject untuk mendapatkan learning_space_id.
 func materialSpaceID(
 	ctx context.Context,
 	materialRepo repository.IMaterialRepository,

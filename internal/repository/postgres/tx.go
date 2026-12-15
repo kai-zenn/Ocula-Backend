@@ -3,17 +3,29 @@ package postgres
 import (
 	"context"
 	"errors"
-	"ocula-backend/internal/repository"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+
+	"ocula-backend/internal/repository"
 )
 
-type gormTxManager struct{ db *gorm.DB }
+// gormTxManager mengelola transaksi database GORM serta pemeriksaan koneksi PostgreSQL.
+type gormTxManager struct {
+	db *gorm.DB
+}
 
-func NewPinger(db *gorm.DB) repository.Pinger       { return &gormTxManager{db: db} }
-func NewTxManager(db *gorm.DB) repository.TxManager { return &gormTxManager{db: db} }
+// NewPinger membuat instance Pinger untuk mengecek koneksi database.
+func NewPinger(db *gorm.DB) repository.Pinger {
+	return &gormTxManager{db: db}
+}
 
+// NewTxManager membuat instance TxManager berbasis transaksi GORM.
+func NewTxManager(db *gorm.DB) repository.TxManager {
+	return &gormTxManager{db: db}
+}
+
+// WithinTx membuka transaksi database dan menyuntikkan RepoSet berbasis tx ke callback.
 func (s *gormTxManager) WithinTx(ctx context.Context, fn func(repository.RepoSet) error) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return fn(repository.RepoSet{
@@ -26,6 +38,7 @@ func (s *gormTxManager) WithinTx(ctx context.Context, fn func(repository.RepoSet
 	})
 }
 
+// Ping memverifikasi bahwa koneksi SQL ke PostgreSQL masih aktif.
 func (s *gormTxManager) Ping(ctx context.Context) error {
 	sqlDB, err := s.db.DB()
 	if err != nil {
@@ -34,6 +47,7 @@ func (s *gormTxManager) Ping(ctx context.Context) error {
 	return sqlDB.PingContext(ctx)
 }
 
+// mapErr menerjemahkan error GORM dan PostgreSQL menjadi error standar domain repository.
 func mapErr(err error) error {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return repository.ErrNotFound
@@ -47,3 +61,8 @@ func mapErr(err error) error {
 	}
 	return err
 }
+
+var (
+	_ repository.TxManager = (*gormTxManager)(nil)
+	_ repository.Pinger    = (*gormTxManager)(nil)
+)
