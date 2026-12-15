@@ -1,6 +1,8 @@
 package request
 
+import "time"
+
 type UpdateMaterialProgressRequest struct {
-	MaterialID string `json:"material_id"`
-	Status     string `json:"status"`
+  Status     string     `json:"status" binding:"required,oneof=IN_PROGRESS COMPLETED"`
+	AccessedAt *time.Time `json:"accessed_at,omitempty"`
 }

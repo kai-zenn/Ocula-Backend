@@ -6,6 +6,18 @@ import (
 	"github.com/google/uuid"
 )
 
+type MaterialProgressResponse struct {
+	ID             uuid.UUID  `json:"id"`
+	EnrollmentID   uuid.UUID  `json:"enrollment_id"`
+	MaterialID     uuid.UUID  `json:"material_id"`
+	Status         string     `json:"status"`
+	FirstOpenedAt  *time.Time `json:"first_opened_at,omitempty"`
+	LastAccessedAt *time.Time `json:"last_accessed_at,omitempty"`
+	CompletedAt    *time.Time `json:"completed_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 type MaterialCompletionResponse struct {
 	MaterialID     uuid.UUID  `json:"material_id"`
 	Status         string     `json:"status"`
