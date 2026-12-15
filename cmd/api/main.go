@@ -125,6 +125,9 @@ func serve(cfg *config.Config) error {
 	learningSpaceRepo := postgresrepo.NewLearningSpaceRepository(db)
 	joinCodeRepo := postgresrepo.NewSpaceJoinCodeRepository(db)
 	enrollmentRepo := postgresrepo.NewEnrollmentRepository(db)
+	subjectRepo := postgresrepo.NewSubjectRepository(db)
+	topicRepo := postgresrepo.NewTopicRepository(db)
+	materialRepo := postgresrepo.NewMaterialRepository(db)
 	
 	// Usecases
 	authUsecase := usecase.NewAuthUsecase(
@@ -142,6 +145,13 @@ func serve(cfg *config.Config) error {
 		joinCodeRepo,
 	)
 	enrollmentUsecase := usecase.NewEnrollmentUsecase(txManager, learningSpaceRepo, enrollmentRepo)
+	contentUsecase := usecase.NewContentUsecase(
+		learningSpaceRepo,
+		enrollmentRepo,
+		subjectRepo,
+		topicRepo,
+		materialRepo,
+	)
 	
 	// HTTP Server 
 	engine := deliveryhttp.NewRest(deliveryhttp.Deps{
@@ -156,6 +166,7 @@ func serve(cfg *config.Config) error {
 		Auth:          authUsecase,
 		LearningSpace: learningSpaceUsecase,
 		Enrollment:    enrollmentUsecase,
+		Content:       contentUsecase,
 	}).MountEndPoint()
 		
 	srv := &http.Server{

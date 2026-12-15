@@ -36,6 +36,7 @@ type Deps struct {
 	Auth          usecase.IAuthUsecase
 	LearningSpace usecase.ILearningSpaceUsecase
 	Enrollment    usecase.IEnrollmentUsecase
+	Content       usecase.IContentUsecase
 }
 
 // routeHandlers membungkus semua HTTP handler agar parameter fungsi register* tidak membengkak.
@@ -44,6 +45,7 @@ type routeHandlers struct {
 	auth          *handler.AuthHandler
 	learningSpace *handler.LearningSpaceHandler
 	enrollment    *handler.EnrollmentHandler
+	content       *handler.ContentHandler
 }
 
 var registerValidatorOnce sync.Once
@@ -99,6 +101,7 @@ func New(d Deps) *gin.Engine {
 		auth:          handler.NewAuthHandler(d.Auth),
 		learningSpace: handler.NewLearningSpaceHandler(d.LearningSpace),
 		enrollment:    handler.NewEnrollmentHandler(d.Enrollment),
+		content:       handler.NewContentHandler(d.Content),
 	}
 
 	// Root health endpoints
@@ -154,6 +157,13 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 		spaces.POST("/:id/join-codes", h.learningSpace.CreateJoinCode)
 		spaces.GET("/:id/join-codes", h.learningSpace.ListJoinCodes)
 		spaces.DELETE("/:id/join-codes/:codeId", h.learningSpace.RevokeJoinCode)
+
+		// Enrollments per Learning Space
+		spaces.GET("/:id/enrollments", h.enrollment.ListBySpace)
+		
+		// Subjects per Learning Space
+		spaces.GET("/:id/subjects", h.content.ListSubjects)
+		spaces.POST("/:id/subjects", h.content.CreateSubject)
 	}
 
 	// Module Enrollment  
@@ -161,7 +171,29 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 	{
 		enrollments.POST("/:enrollmentId/remove", h.enrollment.Remove)
 	}
+	
 	// Module Subject, Topic, Material  
+	subjects := g.Group("/subjects")
+	{
+		subjects.PATCH("/:subjectId", h.content.UpdateSubject)
+		subjects.GET("/:subjectId/topics", h.content.ListTopics)
+		subjects.POST("/:subjectId/topics", h.content.CreateTopic)
+	}
+	
+	topics := g.Group("/topics")
+	{
+		topics.PATCH("/:topicId", h.content.UpdateTopic)
+		topics.GET("/:topicId/materials", h.content.ListTeacherMaterials)
+		topics.POST("/:topicId/materials", h.content.CreateMaterial)
+	}
+	
+	materials := g.Group("/materials")
+	{
+		materials.GET("/:materialId", h.content.GetTeacherMaterial)
+		materials.PATCH("/:materialId", h.content.UpdateMaterial)
+		materials.POST("/:materialId/publish", h.content.PublishMaterial)
+	}
+		
 	// Module Quiz  
 }
 
@@ -171,6 +203,7 @@ func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers, ipLimit gin.Hand
 	spaces := g.Group("/learning-spaces")
 	{
 		spaces.GET("", h.learningSpace.ListMine)
+		spaces.GET("/:id/subjects", h.content.ListStudentSubjects)
 	}
 
 	// Module Enrollment
@@ -180,7 +213,22 @@ func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers, ipLimit gin.Hand
 		enrollments.GET("", h.enrollment.ListMine)
 		enrollments.POST("/:enrollmentId/leave", h.enrollment.Leave)
 	}
-	// Module Learning Content & Progress  
+	// Module Learning Content & Progress
+	subjects := g.Group("/subjects")
+	{
+		subjects.GET("/:subjectId/topics", h.content.ListStudentTopics)
+	}
+	
+	topics := g.Group("/topics")
+	{
+		topics.GET("/:topicId/materials", h.content.ListStudentMaterials)
+	}
+	
+	materials := g.Group("/materials")
+	{
+		materials.GET("/:materialId", h.content.GetStudentMaterial)
+	}
+	
 	// Module Quiz Attempt  
 	// Module Accessibility & Calibration  
 }
