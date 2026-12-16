@@ -45,6 +45,30 @@ type QuizResponse struct {
 	Description *string   `json:"description,omitempty"`
 	Status      string    `json:"status"`
 	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type QuizVersionSummaryResponse struct {
+	ID            uuid.UUID  `json:"id"`
+	QuizID        uuid.UUID  `json:"quiz_id"`
+	VersionNumber int        `json:"version_number"`
+	Status        string     `json:"status"`
+	CreatedAt     time.Time  `json:"created_at"`
+	PublishedAt   *time.Time `json:"published_at,omitempty"`
+}
+
+type TeacherQuizDetailResponse struct {
+	QuizResponse
+	Versions []QuizVersionSummaryResponse `json:"versions"`
+}
+
+type StudentQuizSummaryResponse struct {
+	ID                 uuid.UUID `json:"id"`
+	TopicID            uuid.UUID `json:"topic_id"`
+	Title              string    `json:"title"`
+	Description        *string   `json:"description,omitempty"`
+	PublishedVersionID uuid.UUID `json:"published_version_id"`
+	VersionNumber      int       `json:"version_number"`
 }
 
 type StudentQuizVersionResponse struct {
@@ -63,20 +87,22 @@ type TeacherQuizVersionResponse struct {
 	Instructions  *string                       `json:"instructions,omitempty"`
 	SettingsJSON  json.RawMessage               `json:"settings_json"`
 	Status        string                        `json:"status"`
+	CreatedAt     time.Time                     `json:"created_at"`
 	PublishedAt   *time.Time                    `json:"published_at,omitempty"`
 	Questions     []TeacherQuizQuestionResponse `json:"questions"`
 }
 
 type QuizAttemptResultResponse struct {
-	ID            uuid.UUID  `json:"id"`
-	EnrollmentID  uuid.UUID  `json:"enrollment_id"`
-	QuizVersionID uuid.UUID  `json:"quiz_version_id"`
-	AttemptNumber int        `json:"attempt_number"`
-	Status        string     `json:"status"`
-	Score         *string    `json:"score,omitempty"`
-	MaxScore      *string    `json:"max_score,omitempty"`
-	StartedAt     time.Time  `json:"started_at"`
-	SubmittedAt   *time.Time `json:"submitted_at,omitempty"`
+	ID              uuid.UUID  `json:"id"`
+	EnrollmentID    uuid.UUID  `json:"enrollment_id"`
+	QuizVersionID   uuid.UUID  `json:"quiz_version_id"`
+	AttemptNumber   int        `json:"attempt_number"`
+	ClientAttemptID string     `json:"client_attempt_id"`
+	Status          string     `json:"status"`
+	Score           *string    `json:"score,omitempty"`
+	MaxScore        *string    `json:"max_score,omitempty"`
+	StartedAt       time.Time  `json:"started_at"`
+	SubmittedAt     *time.Time `json:"submitted_at,omitempty"`
 }
 
 type TeacherQuestionResultResponse struct {
