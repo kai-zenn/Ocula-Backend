@@ -34,6 +34,15 @@ func (s *gormTxManager) WithinTx(ctx context.Context, fn func(repository.RepoSet
 			LearningSpaces: NewLearningSpaceRepository(tx),
 			JoinCodes:      NewSpaceJoinCodeRepository(tx),
 			Enrollments:    NewEnrollmentRepository(tx),
+			Subjects:       NewSubjectRepository(tx),
+			Topics:         NewTopicRepository(tx),
+			Materials:      NewMaterialRepository(tx),
+			Progress:       NewMaterialProgressRepository(tx),
+			Quizzes:        NewQuizRepository(tx),
+			QuizVersions:   NewQuizVersionRepository(tx),
+			QuizQuestions:  NewQuizQuestionRepository(tx),
+			QuizOptions:    NewQuizOptionRepository(tx),
+			QuizAttempts:   NewQuizAttemptRepository(tx),
 		})
 	})
 }

@@ -9,6 +9,15 @@ type RepoSet struct {
 	LearningSpaces ILearningSpaceRepository
 	JoinCodes      ISpaceJoinCodeRepository
 	Enrollments    IEnrollmentRepository
+	Subjects       ISubjectRepository
+	Topics         ITopicRepository
+	Materials      IMaterialRepository
+	Progress       IMaterialProgressRepository
+	Quizzes        IQuizRepository
+	QuizVersions   IQuizVersionRepository
+	QuizQuestions  IQuizQuestionRepository
+	QuizOptions    IQuizOptionRepository
+	QuizAttempts   IQuizAttemptRepository
 }
 
 // TxManager menjalankan operasi lintas repository secara atomik dalam satu transaksi.
