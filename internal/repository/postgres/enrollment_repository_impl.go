@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"ocula-backend/internal/entity"
 	"ocula-backend/internal/repository"
@@ -30,6 +31,17 @@ func (r *enrollmentRepo) Create(ctx context.Context, enrollment *entity.Enrollme
 func (r *enrollmentRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.Enrollment, error) {
 	var enrollment entity.Enrollment
 	if err := r.db.WithContext(ctx).Where("id = ?", id).Take(&enrollment).Error; err != nil {
+		return nil, mapErr(err)
+	}
+	return &enrollment, nil
+}
+
+func (r *enrollmentRepo) FindByIDForUpdate(ctx context.Context, id uuid.UUID) (*entity.Enrollment, error) {
+	var enrollment entity.Enrollment
+	if err := r.db.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ?", id).
+		Take(&enrollment).Error; err != nil {
 		return nil, mapErr(err)
 	}
 	return &enrollment, nil
