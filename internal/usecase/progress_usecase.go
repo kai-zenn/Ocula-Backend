@@ -15,7 +15,7 @@ import (
 	"ocula-backend/internal/repository"
 )
 
-// IProgressUsecase mendefinisikan operasi bisnis pencatatan dan pemantauan progres belajar siswa.
+// IProgressUsecase mendefinisikan kontrak bisnis pelacakan progres belajar materi dan agregasi nilai kuis.
 type IProgressUsecase interface {
 	RecordMaterialProgress(ctx context.Context, p *response.Principal, enrollmentID uuid.UUID, materialID uuid.UUID, req request.UpdateMaterialProgressRequest) (*response.MaterialProgressResponse, error)
 	GetMaterialProgress(ctx context.Context, p *response.Principal, enrollmentID uuid.UUID, materialID uuid.UUID) (*response.MaterialProgressResponse, error)
@@ -24,19 +24,21 @@ type IProgressUsecase interface {
 	GetEnrollmentDetail(ctx context.Context, p *response.Principal, enrollmentID uuid.UUID) (*response.TeacherLearningProgressResponse, error)
 }
 
-// ProgressUsecase mengimplementasikan logika progres materi serta agregasi laporan belajar untuk siswa dan guru.
+// ProgressUsecase mengimplementasikan pencatatan progres materi siswa dan laporan rekapitulasi untuk guru.
 type ProgressUsecase struct {
-	spaceRepo      repository.ILearningSpaceRepository
-	enrollmentRepo repository.IEnrollmentRepository
-	subjectRepo    repository.ISubjectRepository
-	topicRepo      repository.ITopicRepository
-	materialRepo   repository.IMaterialRepository
-	progressRepo   repository.IMaterialProgressRepository
-	accountRepo    repository.IAccountRepository
-	now            func() time.Time
+	spaceRepo       repository.ILearningSpaceRepository
+	enrollmentRepo  repository.IEnrollmentRepository
+	subjectRepo     repository.ISubjectRepository
+	topicRepo       repository.ITopicRepository
+	materialRepo    repository.IMaterialRepository
+	progressRepo    repository.IMaterialProgressRepository
+	accountRepo     repository.IAccountRepository
+	quizAttemptRepo repository.IQuizAttemptRepository
+	quizOptionRepo  repository.IQuizOptionRepository
+	now             func() time.Time
 }
 
-// NewProgressUsecase membuat instance ProgressUsecase beserta dependensi repositorinya.
+// NewProgressUsecase membuat instance ProgressUsecase dengan dependensi repository progres & kuis.
 func NewProgressUsecase(
 	spaceRepo repository.ILearningSpaceRepository,
 	enrollmentRepo repository.IEnrollmentRepository,
@@ -45,6 +47,8 @@ func NewProgressUsecase(
 	materialRepo repository.IMaterialRepository,
 	progressRepo repository.IMaterialProgressRepository,
 	accountRepo repository.IAccountRepository,
+	quizAttemptRepo repository.IQuizAttemptRepository,
+	quizOptionRepo repository.IQuizOptionRepository,
 	now ...func() time.Time,
 ) IProgressUsecase {
 	clock := time.Now
@@ -52,20 +56,22 @@ func NewProgressUsecase(
 		clock = now[0]
 	}
 	return &ProgressUsecase{
-		spaceRepo:      spaceRepo,
-		enrollmentRepo: enrollmentRepo,
-		subjectRepo:    subjectRepo,
-		topicRepo:      topicRepo,
-		materialRepo:   materialRepo,
-		progressRepo:   progressRepo,
-		accountRepo:    accountRepo,
-		now:            func() time.Time { return clock().UTC() },
+		spaceRepo:       spaceRepo,
+		enrollmentRepo:  enrollmentRepo,
+		subjectRepo:     subjectRepo,
+		topicRepo:       topicRepo,
+		materialRepo:    materialRepo,
+		progressRepo:    progressRepo,
+		accountRepo:     accountRepo,
+		quizAttemptRepo: quizAttemptRepo,
+		quizOptionRepo:  quizOptionRepo,
+		now:             func() time.Time { return clock().UTC() },
 	}
 }
 
 var _ IProgressUsecase = (*ProgressUsecase)(nil)
 
-// RecordMaterialProgress menyimpan status progres materi (IN_PROGRESS atau COMPLETED) tanpa menurunkan status yang sudah selesai.
+// RecordMaterialProgress mencatat atau memperbarui status baca materi siswa (IN_PROGRESS / COMPLETED).
 func (u *ProgressUsecase) RecordMaterialProgress(
 	ctx context.Context,
 	p *response.Principal,
@@ -92,6 +98,7 @@ func (u *ProgressUsecase) RecordMaterialProgress(
 		return nil, apperr.NotFound()
 	}
 
+	// Pastikan materi berada di ruang belajar yang sama dengan enrollment siswa
 	spaceID, err := materialSpaceID(ctx, u.materialRepo, u.topicRepo, u.subjectRepo, materialID)
 	if err != nil {
 		return nil, err
@@ -105,6 +112,7 @@ func (u *ProgressUsecase) RecordMaterialProgress(
 		return nil, apperr.BadRequest("status progres tidak valid")
 	}
 
+	// Gunakan timestamp dari klien jika tidak melebihi waktu server saat ini (mendukung sinkronisasi offline)
 	now := u.now()
 	accessedAt := now
 	if req.AccessedAt != nil {
@@ -120,6 +128,7 @@ func (u *ProgressUsecase) RecordMaterialProgress(
 	}
 
 	if existing != nil {
+		// Status COMPLETED bersifat final (tidak boleh turun kembali ke IN_PROGRESS)
 		if existing.Status == "COMPLETED" && status == "IN_PROGRESS" {
 			return toMaterialProgressResponse(*existing), nil
 		}
@@ -181,7 +190,7 @@ func (u *ProgressUsecase) RecordMaterialProgress(
 	return toMaterialProgressResponse(*progress), nil
 }
 
-// GetMaterialProgress mengambil detail progres belajar siswa pada materi tertentu dalam ruang belajarnya.
+// GetMaterialProgress mengambil status progres siswa untuk satu materi spesifik.
 func (u *ProgressUsecase) GetMaterialProgress(
 	ctx context.Context,
 	p *response.Principal,
@@ -212,7 +221,7 @@ func (u *ProgressUsecase) GetMaterialProgress(
 	return toMaterialProgressResponse(*progress), nil
 }
 
-// GetStudentProgress mengambil seluruh daftar penyelesaian materi milik siswa pada satu pendaftaran kelas.
+// GetStudentProgress mengambil rekap progres materi dan daftar attempt kuis untuk siswa sendiri.
 func (u *ProgressUsecase) GetStudentProgress(
 	ctx context.Context,
 	p *response.Principal,
@@ -233,15 +242,26 @@ func (u *ProgressUsecase) GetStudentProgress(
 		materials = append(materials, toMaterialCompletionResponse(item))
 	}
 
+	rawAttempts, err := u.quizAttemptRepo.ListByEnrollmentID(ctx, enrollment.ID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+
+	attempts := make([]response.QuizAttemptResultResponse, 0, len(rawAttempts))
+	for _, a := range rawAttempts {
+		attempts = append(attempts, *toQuizAttemptResultResponse(a))
+	}
+
 	return &response.StudentLearningProgressResponse{
 		EnrollmentID:    enrollment.ID,
 		LearningSpaceID: enrollment.LearningSpaceID,
 		Materials:       materials,
-		Attempts:        make([]response.QuizAttemptResultResponse, 0),
+		Attempts:        attempts,
 	}, nil
 }
 
-// GetSpaceSummary menghitung jumlah siswa aktif dan total materi yang telah diselesaikan dalam ruang belajar milik guru.
+// GetSpaceSummary menghitung statistik agregat satu ruang belajar untuk dashboard guru
+// (jumlah siswa aktif, materi selesai, attempt kuis terkumpul, dan rata-rata skor).
 func (u *ProgressUsecase) GetSpaceSummary(
 	ctx context.Context,
 	p *response.Principal,
@@ -268,16 +288,26 @@ func (u *ProgressUsecase) GetSpaceSummary(
 		return nil, apperr.Internal(err)
 	}
 
+	quizAttemptsCount, err := u.quizAttemptRepo.CountSubmittedByLearningSpaceID(ctx, spaceID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+
+	avgScore, err := u.quizAttemptRepo.AverageScoreByLearningSpaceID(ctx, spaceID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+
 	return &response.LearningSpaceProgressSummaryResponse{
 		LearningSpaceID:     spaceID,
 		StudentCount:        activeCount,
 		MaterialCompletions: int(completedCount),
-		QuizAttempts:        0,
-		AverageScore:        nil,
+		QuizAttempts:        int(quizAttemptsCount),
+		AverageScore:        avgScore,
 	}, nil
 }
 
-// GetEnrollmentDetail mengambil profil siswa, status enrollment, dan rincian progres materinya untuk guru.
+// GetEnrollmentDetail menampilkan progres detail satu siswa beserta rincian jawaban kuisnya untuk guru.
 func (u *ProgressUsecase) GetEnrollmentDetail(
 	ctx context.Context,
 	p *response.Principal,
@@ -313,15 +343,68 @@ func (u *ProgressUsecase) GetEnrollmentDetail(
 		materials = append(materials, toMaterialCompletionResponse(item))
 	}
 
+	rawAttempts, err := u.quizAttemptRepo.ListByEnrollmentID(ctx, enrollment.ID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+
+	// Susun riwayat attempt beserta perbandingan pilihan siswa vs kunci jawaban benar
+	attemptHistory := make([]response.QuizAttemptHistoryResponse, 0, len(rawAttempts))
+	for _, a := range rawAttempts {
+		answers, err := u.quizAttemptRepo.ListAnswersByAttemptID(ctx, a.ID)
+		if err != nil {
+			return nil, apperr.Internal(err)
+		}
+
+		qIDs := make([]uuid.UUID, 0, len(answers))
+		for _, ans := range answers {
+			qIDs = append(qIDs, ans.QuestionID)
+		}
+
+		opts, err := u.quizOptionRepo.ListByQuestionIDs(ctx, qIDs)
+		if err != nil {
+			return nil, apperr.Internal(err)
+		}
+
+		correctByQ := make(map[uuid.UUID]uuid.UUID, len(qIDs))
+		for _, opt := range opts {
+			if opt.IsCorrect {
+				correctByQ[opt.QuestionID] = opt.ID
+			}
+		}
+
+		qResults := make([]response.TeacherQuestionResultResponse, 0, len(answers))
+		for _, ans := range answers {
+			sel := ans.SelectedOptionID
+			ic := ans.IsCorrect
+			var corrPtr *uuid.UUID
+			if cid, ok := correctByQ[ans.QuestionID]; ok {
+				cCopy := cid
+				corrPtr = &cCopy
+			}
+			qResults = append(qResults, response.TeacherQuestionResultResponse{
+				QuestionID:       ans.QuestionID,
+				SelectedOptionID: &sel,
+				CorrectOptionID:  corrPtr,
+				IsCorrect:        &ic,
+				PointsAwarded:    ans.PointsAwarded,
+			})
+		}
+
+		attemptHistory = append(attemptHistory, response.QuizAttemptHistoryResponse{
+			Attempt:         *toQuizAttemptResultResponse(a),
+			QuestionResults: qResults,
+		})
+	}
+
 	return &response.TeacherLearningProgressResponse{
 		Student:    toAccountResponse(*student),
 		Enrollment: *toEnrollmentResponse(*enrollment),
 		Materials:  materials,
-		Attempts:   make([]response.QuizAttemptHistoryResponse, 0),
+		Attempts:   attemptHistory,
 	}, nil
 }
 
-// toMaterialProgressResponse memetakan entity MaterialProgress menjadi DTO MaterialProgressResponse.
 func toMaterialProgressResponse(m entity.MaterialProgress) *response.MaterialProgressResponse {
 	return &response.MaterialProgressResponse{
 		ID:             m.ID,
@@ -336,7 +419,6 @@ func toMaterialProgressResponse(m entity.MaterialProgress) *response.MaterialPro
 	}
 }
 
-// toMaterialCompletionResponse memetakan entity MaterialProgress menjadi DTO ringkasan MaterialCompletionResponse.
 func toMaterialCompletionResponse(m entity.MaterialProgress) response.MaterialCompletionResponse {
 	return response.MaterialCompletionResponse{
 		MaterialID:     m.MaterialID,
@@ -347,7 +429,6 @@ func toMaterialCompletionResponse(m entity.MaterialProgress) response.MaterialCo
 	}
 }
 
-// toAccountResponse memetakan entity Account menjadi DTO AccountResponse.
 func toAccountResponse(a entity.Account) response.AccountResponse {
 	return response.AccountResponse{
 		ID:          a.ID,
