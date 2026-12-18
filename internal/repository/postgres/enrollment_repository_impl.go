@@ -47,6 +47,17 @@ func (r *enrollmentRepo) FindByIDForUpdate(ctx context.Context, id uuid.UUID) (*
 	return &enrollment, nil
 }
 
+func (r *enrollmentRepo) FindLatestByStudentAndSpace(ctx context.Context, studentID, spaceID uuid.UUID) (*entity.Enrollment, error) {
+	var e entity.Enrollment
+	if err := r.db.WithContext(ctx).
+		Where("student_account_id = ? AND learning_space_id = ?", studentID, spaceID).
+		Order("created_at DESC, id DESC").
+		First(&e).Error; err != nil {
+		return nil, mapErr(err)
+	}
+	return &e, nil
+}
+
 // FindActiveByStudentAndSpace mencari enrollment aktif milik siswa pada ruang belajar tertentu.
 func (r *enrollmentRepo) FindActiveByStudentAndSpace(ctx context.Context, studentID, spaceID uuid.UUID) (*entity.Enrollment, error) {
 	var enrollment entity.Enrollment
