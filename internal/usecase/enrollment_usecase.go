@@ -102,12 +102,17 @@ func (u *EnrollmentUsecase) Join(
 			return apperr.Conflict("ruang belajar sudah diarsipkan")
 		}
 
-		existing, err := r.Enrollments.FindActiveByStudentAndSpace(ctx, p.UserID, space.ID)
+		latest, err := r.Enrollments.FindLatestByStudentAndSpace(ctx, p.UserID, space.ID)
 		if err != nil && !errors.Is(err, repository.ErrNotFound) {
 			return err
 		}
-		if existing != nil {
-			return apperr.Conflict("sudah tergabung dalam ruang belajar ini")
+		if latest != nil {
+			switch latest.Status {
+			case "ACTIVE":
+				return apperr.Conflict("sudah tergabung dalam ruang belajar ini")
+			case "REMOVED":
+				return apperr.Conflict("tidak dapat bergabung kembali karena telah dikeluarkan dari ruang belajar ini")
+			}
 		}
 
 		enrollment := &entity.Enrollment{
