@@ -129,6 +129,11 @@ func serve(cfg *config.Config) error {
 	topicRepo := postgresrepo.NewTopicRepository(db)
 	materialRepo := postgresrepo.NewMaterialRepository(db)
 	progressRepo := postgresrepo.NewMaterialProgressRepository(db)
+	quizRepo := postgresrepo.NewQuizRepository(db)
+	quizVersionRepo := postgresrepo.NewQuizVersionRepository(db)
+	quizQuestionRepo := postgresrepo.NewQuizQuestionRepository(db)
+	quizOptionRepo := postgresrepo.NewQuizOptionRepository(db)
+	quizAttemptRepo := postgresrepo.NewQuizAttemptRepository(db)
 	
 	// Usecases
 	authUsecase := usecase.NewAuthUsecase(
@@ -161,6 +166,20 @@ func serve(cfg *config.Config) error {
 		materialRepo,
 		progressRepo,
 		accountRepo,
+		quizAttemptRepo,
+		quizOptionRepo,
+	)
+	quizUsecase := usecase.NewQuizUsecase(
+		txManager,
+		learningSpaceRepo,
+		enrollmentRepo,
+		subjectRepo,
+		topicRepo,
+		quizRepo,
+		quizVersionRepo,
+		quizQuestionRepo,
+		quizOptionRepo,
+		quizAttemptRepo,
 	)
 	
 	// HTTP Server 
@@ -178,6 +197,7 @@ func serve(cfg *config.Config) error {
 		Enrollment:    enrollmentUsecase,
 		Content:       contentUsecase,
 		Progress:      progressUsecase,
+		Quiz:          quizUsecase,
 	}).MountEndPoint()
 		
 	srv := &http.Server{

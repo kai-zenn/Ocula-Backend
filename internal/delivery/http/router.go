@@ -38,6 +38,7 @@ type Deps struct {
 	Enrollment    usecase.IEnrollmentUsecase
 	Content       usecase.IContentUsecase
 	Progress      usecase.IProgressUsecase
+	Quiz          usecase.IQuizUsecase
 }
 
 // routeHandlers membungkus semua HTTP handler agar parameter fungsi register* tidak membengkak.
@@ -48,6 +49,7 @@ type routeHandlers struct {
 	enrollment    *handler.EnrollmentHandler
 	content       *handler.ContentHandler
 	progress      *handler.ProgressHandler
+	quiz          *handler.QuizHandler
 }
 
 var registerValidatorOnce sync.Once
@@ -105,6 +107,7 @@ func New(d Deps) *gin.Engine {
 		enrollment:    handler.NewEnrollmentHandler(d.Enrollment),
 		content:       handler.NewContentHandler(d.Content),
 		progress:      handler.NewProgressHandler(d.Progress),
+		quiz:          handler.NewQuizHandler(d.Quiz), 
 	}
 
 	// Root health endpoints
@@ -202,6 +205,36 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 	}
 		
 	// Module Quiz  
+	quizzes := g.Group("/quizzes")
+	{
+		quizzes.GET("/:quizId", h.quiz.GetTeacherQuiz)
+		quizzes.PATCH("/:quizId", h.quiz.UpdateQuiz)
+		quizzes.POST("/:quizId/versions", h.quiz.CreateQuizVersion)
+	}
+	
+	// Modul Versi Kuis (DRAFT -> PUBLISHED) & Pembuatan Soal
+	quizVersions := g.Group("/quiz-versions")
+	{
+		quizVersions.GET("/:versionId", h.quiz.GetTeacherQuizVersion)
+		quizVersions.PATCH("/:versionId", h.quiz.UpdateQuizVersion)
+		quizVersions.POST("/:versionId/publish", h.quiz.PublishQuizVersion)
+		quizVersions.POST("/:versionId/questions", h.quiz.CreateQuestion)
+	}
+	
+	// Modul Pertanyaan Kuis & Penambahan Pilihan Jawaban
+	quizQuestions := g.Group("/quiz-questions")
+	{
+		quizQuestions.PATCH("/:questionId", h.quiz.UpdateQuestion)
+		quizQuestions.DELETE("/:questionId", h.quiz.DeleteQuestion)
+		quizQuestions.POST("/:questionId/options", h.quiz.CreateOption)
+	}
+	
+	// Modul Pilihan Jawaban Kuis (Options)
+	quizOptions := g.Group("/quiz-options")
+	{
+		quizOptions.PATCH("/:optionId", h.quiz.UpdateOption)
+		quizOptions.DELETE("/:optionId", h.quiz.DeleteOption)
+	}
 }
 
 // STUDENT ROUTES (/api/v1/student)
@@ -219,9 +252,16 @@ func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers, ipLimit gin.Hand
 		enrollments.POST("", ipLimit, h.enrollment.Join)
 		enrollments.GET("", h.enrollment.ListMine)
 		enrollments.POST("/:enrollmentId/leave", h.enrollment.Leave)
+		// Progres belajar keseluruhan & per materi
 		enrollments.GET("/:enrollmentId/progress", h.progress.GetStudentProgress)
 		enrollments.PUT("/:enrollmentId/materials/:materialId/progress", h.progress.RecordMaterialProgress)
 		enrollments.GET("/:enrollmentId/materials/:materialId/progress", h.progress.GetMaterialProgress)
+		
+		// Siklus pengerjaan kuis (Start -> Submit -> Riwayat Attempt)
+		enrollments.POST("/:enrollmentId/quiz-attempts", h.quiz.StartQuizAttempt)
+		enrollments.GET("/:enrollmentId/quiz-attempts", h.quiz.ListStudentQuizAttempts)
+		enrollments.GET("/:enrollmentId/quiz-attempts/:attemptId", h.quiz.GetStudentQuizAttempt)
+		enrollments.POST("/:enrollmentId/quiz-attempts/:attemptId/submit", h.quiz.SubmitQuizAttempt)
 	}
 	// Module Learning Content & Progress
 	subjects := g.Group("/subjects")
@@ -240,6 +280,11 @@ func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers, ipLimit gin.Hand
 	}
 	
 	// Module Quiz Attempt  
+	quizzes := g.Group("/quizzes")
+	{
+		quizzes.GET("/:quizId", h.quiz.GetStudentQuizVersion)
+	}
+
 	// Module Accessibility & Calibration  
 }
 
