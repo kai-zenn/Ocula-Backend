@@ -499,7 +499,7 @@ func userInfo(account *entity.Account) response.AuthenticatedUser {
 	return response.AuthenticatedUser{
 		ID: account.ID, DisplayName: account.DisplayName, Email: account.Email,
 		InstitutionName: nil,
-		Role:            strings.ToLower(account.Role),
+		Role: account.Role,
 	}
 }
 
