@@ -195,6 +195,8 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 		topics.PATCH("/:topicId", h.content.UpdateTopic)
 		topics.GET("/:topicId/materials", h.content.ListTeacherMaterials)
 		topics.POST("/:topicId/materials", h.content.CreateMaterial)
+		topics.GET("/:topicId/quizzes", h.quiz.ListTeacherQuizzes)
+		topics.POST("/:topicId/quizzes", h.quiz.CreateQuiz)
 	}
 	
 	materials := g.Group("/materials")
@@ -271,7 +273,8 @@ func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers, ipLimit gin.Hand
 	
 	topics := g.Group("/topics")
 	{
-		topics.GET("/:topicId/materials", h.content.ListStudentMaterials)
+	  topics.GET("/:topicId/materials", h.content.ListStudentMaterials)
+		topics.GET("/:topicId/quizzes", h.quiz.ListStudentQuizzes)
 	}
 	
 	materials := g.Group("/materials")
