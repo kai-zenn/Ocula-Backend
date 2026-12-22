@@ -12,6 +12,7 @@ WORKDIR /app
 
 COPY --from=builder /app/server /app/server
 COPY migrations /app/migrations
+RUN mkdir -p /app/uploads
 
 ENV MIGRATIONS_PATH=file:///app/migrations
 EXPOSE 8080

@@ -16,3 +16,5 @@ coverage.*
 
 /docs
 C*UsersAsusocula-backend*
+
+/uploads/

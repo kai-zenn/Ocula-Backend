@@ -25,6 +25,9 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-ocula_app}:${POSTGRES_PASSWORD:-ocula_secret}@db:5432/${POSTGRES_DB:-ocula_db}?sslmode=disable
       HTTP_PORT: "8080"
+      MATERIAL_UPLOAD_DIR: /app/uploads
+    volumes:
+      - ocula_uploads:/app/uploads
     ports:
       - "8080:8080"
     depends_on:
@@ -34,3 +37,4 @@ services:
 
 volumes:
   ocula_pgdata:
+  ocula_uploads:
