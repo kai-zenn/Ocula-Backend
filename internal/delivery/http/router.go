@@ -21,10 +21,12 @@ import (
 )
 
 type Options struct {
-	Production     bool
-	TrustedProxies []string
-	MaxBodyBytes   int64
-	RequestTimeout time.Duration
+	Production              bool
+	TrustedProxies          []string
+	MaxBodyBytes            int64
+	RequestTimeout          time.Duration
+	MaterialUploadMaxBytes  int64
+	MaterialTransferTimeout time.Duration
 }
 
 type Deps struct {
@@ -39,17 +41,20 @@ type Deps struct {
 	Content       usecase.IContentUsecase
 	Progress      usecase.IProgressUsecase
 	Quiz          usecase.IQuizUsecase
+	Attachment    usecase.IAttachmentUsecase
 }
 
 // routeHandlers membungkus semua HTTP handler agar parameter fungsi register* tidak membengkak.
 type routeHandlers struct {
-	health        *handler.HealthHandler
-	auth          *handler.AuthHandler
-	learningSpace *handler.LearningSpaceHandler
-	enrollment    *handler.EnrollmentHandler
-	content       *handler.ContentHandler
-	progress      *handler.ProgressHandler
-	quiz          *handler.QuizHandler
+	health            *handler.HealthHandler
+	auth              *handler.AuthHandler
+	learningSpace     *handler.LearningSpaceHandler
+	enrollment        *handler.EnrollmentHandler
+	content           *handler.ContentHandler
+	progress          *handler.ProgressHandler
+	quiz              *handler.QuizHandler
+	attachment        *handler.AttachmentHandler
+	attachmentTimeout gin.HandlerFunc
 }
 
 var registerValidatorOnce sync.Once
@@ -73,6 +78,16 @@ func useJSONFieldNames() {
 	})
 }
 
+// Rute transfer file lampiran. Batas dan timeout global dilewati untuk rute ini,
+// lalu rute memasang batas dan timeout sendiri.
+const (
+	attachmentUploadPath      = "/api/v1/teacher/materials/:materialId/attachments"
+	teacherAttachmentDownload = "/api/v1/teacher/material-attachments/:attachmentId/download"
+	studentAttachmentDownload = "/api/v1/student/material-attachments/:attachmentId/download"
+)
+
+var transferRoutePaths = []string{attachmentUploadPath, teacherAttachmentDownload, studentAttachmentDownload}
+
 func New(d Deps) *gin.Engine {
 	useJSONFieldNames()
 	if d.Options.Production {
@@ -92,8 +107,8 @@ func New(d Deps) *gin.Engine {
 		middleware.Logger(),
 		middleware.Recovery(),
 		middleware.SecurityHeaders(),
-		middleware.BodyLimit(d.Options.MaxBodyBytes),
-		middleware.Timeout(d.Options.RequestTimeout),
+		middleware.SkipRoutes([]string{attachmentUploadPath}, middleware.BodyLimit(d.Options.MaxBodyBytes)),
+		middleware.SkipRoutes(transferRoutePaths, middleware.Timeout(d.Options.RequestTimeout)),
 	)
 
 	r.NoRoute(func(c *gin.Context) { response.Error(c, apperr.NotFound()) })
@@ -101,13 +116,15 @@ func New(d Deps) *gin.Engine {
 
 	// Inisialisasi seluruh handler di satu tempat
 	h := routeHandlers{
-		health:        handler.NewHealthHandler(d.Pinger),
-		auth:          handler.NewAuthHandler(d.Auth),
-		learningSpace: handler.NewLearningSpaceHandler(d.LearningSpace),
-		enrollment:    handler.NewEnrollmentHandler(d.Enrollment),
-		content:       handler.NewContentHandler(d.Content),
-		progress:      handler.NewProgressHandler(d.Progress),
-		quiz:          handler.NewQuizHandler(d.Quiz), 
+		health:            handler.NewHealthHandler(d.Pinger),
+		auth:              handler.NewAuthHandler(d.Auth),
+		learningSpace:     handler.NewLearningSpaceHandler(d.LearningSpace),
+		enrollment:        handler.NewEnrollmentHandler(d.Enrollment),
+		content:           handler.NewContentHandler(d.Content),
+		progress:          handler.NewProgressHandler(d.Progress),
+		quiz:              handler.NewQuizHandler(d.Quiz),
+		attachment:        handler.NewAttachmentHandler(d.Attachment, d.Options.MaterialUploadMaxBytes, d.Options.MaterialTransferTimeout),
+		attachmentTimeout: middleware.Timeout(d.Options.MaterialTransferTimeout),
 	}
 
 	// Root health endpoints
@@ -119,7 +136,7 @@ func New(d Deps) *gin.Engine {
 	v1.GET("/readyz", h.health.Readyz)
 
 	ipLimit := middleware.IPRateLimit(d.IPLimiter)
-	
+
 	// Mount endpoint per domain/role
 	registerAuthRoutes(v1, h, d.Auth, ipLimit)
 
@@ -151,7 +168,7 @@ func registerAuthRoutes(v1 *gin.RouterGroup, h routeHandlers, authUC usecase.IAu
 
 // TEACHER ROUTES (/api/v1/teacher)
 func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
-	// Module Learning Space 
+	// Module Learning Space
 	spaces := g.Group("/learning-spaces")
 	{
 		spaces.POST("", h.learningSpace.Create)
@@ -166,7 +183,7 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 
 		// Enrollments per Learning Space
 		spaces.GET("/:id/enrollments", h.enrollment.ListBySpace)
-		
+
 		// Subjects per Learning Space
 		spaces.GET("/:id/subjects", h.content.ListSubjects)
 		spaces.POST("/:id/subjects", h.content.CreateSubject)
@@ -175,21 +192,21 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 		spaces.GET("/:id/progress", h.progress.GetSpaceSummary)
 	}
 
-	// Module Enrollment  
+	// Module Enrollment
 	enrollments := g.Group("/enrollments")
 	{
 		enrollments.POST("/:enrollmentId/remove", h.enrollment.Remove)
 		enrollments.GET("/:enrollmentId/progress", h.progress.GetEnrollmentDetail)
 	}
-	
-	// Module Subject, Topic, Material  
+
+	// Module Subject, Topic, Material
 	subjects := g.Group("/subjects")
 	{
 		subjects.PATCH("/:subjectId", h.content.UpdateSubject)
 		subjects.GET("/:subjectId/topics", h.content.ListTopics)
 		subjects.POST("/:subjectId/topics", h.content.CreateTopic)
 	}
-	
+
 	topics := g.Group("/topics")
 	{
 		topics.PATCH("/:topicId", h.content.UpdateTopic)
@@ -198,22 +215,28 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 		topics.GET("/:topicId/quizzes", h.quiz.ListTeacherQuizzes)
 		topics.POST("/:topicId/quizzes", h.quiz.CreateQuiz)
 	}
-	
+
 	materials := g.Group("/materials")
 	{
 		materials.GET("/:materialId", h.content.GetTeacherMaterial)
 		materials.PATCH("/:materialId", h.content.UpdateMaterial)
 		materials.POST("/:materialId/publish", h.content.PublishMaterial)
+		materials.GET("/:materialId/attachments", h.attachment.ListTeacher)
+		materials.POST("/:materialId/attachments", h.attachmentTimeout, h.attachment.Upload)
+
+		attachments := g.Group("/material-attachments")
+		attachments.DELETE("/:attachmentId", h.attachment.Delete)
+		attachments.GET("/:attachmentId/download", h.attachmentTimeout, h.attachment.DownloadTeacher)
 	}
-		
-	// Module Quiz  
+
+	// Module Quiz
 	quizzes := g.Group("/quizzes")
 	{
 		quizzes.GET("/:quizId", h.quiz.GetTeacherQuiz)
 		quizzes.PATCH("/:quizId", h.quiz.UpdateQuiz)
 		quizzes.POST("/:quizId/versions", h.quiz.CreateQuizVersion)
 	}
-	
+
 	// Modul Versi Kuis (DRAFT -> PUBLISHED) & Pembuatan Soal
 	quizVersions := g.Group("/quiz-versions")
 	{
@@ -222,7 +245,7 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 		quizVersions.POST("/:versionId/publish", h.quiz.PublishQuizVersion)
 		quizVersions.POST("/:versionId/questions", h.quiz.CreateQuestion)
 	}
-	
+
 	// Modul Pertanyaan Kuis & Penambahan Pilihan Jawaban
 	quizQuestions := g.Group("/quiz-questions")
 	{
@@ -230,7 +253,7 @@ func registerTeacherRoutes(g *gin.RouterGroup, h routeHandlers) {
 		quizQuestions.DELETE("/:questionId", h.quiz.DeleteQuestion)
 		quizQuestions.POST("/:questionId/options", h.quiz.CreateOption)
 	}
-	
+
 	// Modul Pilihan Jawaban Kuis (Options)
 	quizOptions := g.Group("/quiz-options")
 	{
@@ -258,7 +281,7 @@ func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers, ipLimit gin.Hand
 		enrollments.GET("/:enrollmentId/progress", h.progress.GetStudentProgress)
 		enrollments.PUT("/:enrollmentId/materials/:materialId/progress", h.progress.RecordMaterialProgress)
 		enrollments.GET("/:enrollmentId/materials/:materialId/progress", h.progress.GetMaterialProgress)
-		
+
 		// Siklus pengerjaan kuis (Start -> Submit -> Riwayat Attempt)
 		enrollments.POST("/:enrollmentId/quiz-attempts", h.quiz.StartQuizAttempt)
 		enrollments.GET("/:enrollmentId/quiz-attempts", h.quiz.ListStudentQuizAttempts)
@@ -270,25 +293,29 @@ func registerStudentRoutes(g *gin.RouterGroup, h routeHandlers, ipLimit gin.Hand
 	{
 		subjects.GET("/:subjectId/topics", h.content.ListStudentTopics)
 	}
-	
+
 	topics := g.Group("/topics")
 	{
-	  topics.GET("/:topicId/materials", h.content.ListStudentMaterials)
+		topics.GET("/:topicId/materials", h.content.ListStudentMaterials)
 		topics.GET("/:topicId/quizzes", h.quiz.ListStudentQuizzes)
 	}
-	
+
 	materials := g.Group("/materials")
 	{
 		materials.GET("/:materialId", h.content.GetStudentMaterial)
+		materials.GET("/:materialId/attachments", h.attachment.ListStudent)
+
+		attachments := g.Group("/material-attachments")
+		attachments.GET("/:attachmentId/download", h.attachmentTimeout, h.attachment.DownloadStudent)
 	}
-	
-	// Module Quiz Attempt  
+
+	// Module Quiz Attempt
 	quizzes := g.Group("/quizzes")
 	{
 		quizzes.GET("/:quizId", h.quiz.GetStudentQuizVersion)
 	}
 
-	// Module Accessibility & Calibration  
+	// Module Accessibility & Calibration
 }
 
 type Rest struct {

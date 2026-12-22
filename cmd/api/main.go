@@ -17,6 +17,7 @@ import (
 	"ocula-backend/internal/config"
 	deliveryhttp "ocula-backend/internal/delivery/http"
 	"ocula-backend/internal/pkgs/database"
+	filestorage "ocula-backend/internal/pkgs/filestorage"
 	"ocula-backend/internal/pkgs/password"
 	"ocula-backend/internal/pkgs/ratelimit"
 	"ocula-backend/internal/pkgs/token"
@@ -118,7 +119,7 @@ func serve(cfg *config.Config) error {
 	}
 
 	txManager := postgresrepo.NewTxManager(db)
-	
+
 	// Repositories
 	accountRepo := postgresrepo.NewAccountRepository(db)
 	sessionRepo := postgresrepo.NewSessionRepository(db)
@@ -134,7 +135,9 @@ func serve(cfg *config.Config) error {
 	quizQuestionRepo := postgresrepo.NewQuizQuestionRepository(db)
 	quizOptionRepo := postgresrepo.NewQuizOptionRepository(db)
 	quizAttemptRepo := postgresrepo.NewQuizAttemptRepository(db)
-	
+	attachmentRepo := postgresrepo.NewMaterialAttachmentRepository(db)
+	fileStorage := filestorage.NewLocalFileStorage(cfg.MaterialUploadDir, cfg.MaterialMaxUploadBytes)
+
 	// Usecases
 	authUsecase := usecase.NewAuthUsecase(
 		accountRepo,
@@ -181,14 +184,28 @@ func serve(cfg *config.Config) error {
 		quizOptionRepo,
 		quizAttemptRepo,
 	)
-	
-	// HTTP Server 
+
+	attachmentUsecase := usecase.NewAttachmentUsecase(
+		attachmentRepo,
+		materialRepo,
+		topicRepo,
+		subjectRepo,
+		learningSpaceRepo,
+		enrollmentRepo,
+		fileStorage,
+		cfg.MaterialMaxUploadBytes,
+		cfg.MaterialMaxAttachments,
+	)
+
+	// HTTP Server
 	engine := deliveryhttp.NewRest(deliveryhttp.Deps{
 		Options: deliveryhttp.Options{
-			Production:     cfg.IsProduction(),
-			TrustedProxies: cfg.TrustedProxies,
-			MaxBodyBytes:   cfg.MaxBodyBytes,
-			RequestTimeout: cfg.RequestTimeout,
+			Production:              cfg.IsProduction(),
+			TrustedProxies:          cfg.TrustedProxies,
+			MaxBodyBytes:            cfg.MaxBodyBytes,
+			RequestTimeout:          cfg.RequestTimeout,
+			MaterialUploadMaxBytes:  cfg.MaterialMaxUploadBytes,
+			MaterialTransferTimeout: cfg.MaterialTransferTimeout,
 		},
 		Pinger:        postgresrepo.NewPinger(db),
 		IPLimiter:     ratelimit.NewLimiter(cfg.RateLimitIPPerMinute, time.Minute),
@@ -198,8 +215,9 @@ func serve(cfg *config.Config) error {
 		Content:       contentUsecase,
 		Progress:      progressUsecase,
 		Quiz:          quizUsecase,
+		Attachment:    attachmentUsecase,
 	}).MountEndPoint()
-		
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.HTTPPort,
 		Handler:           engine,
