@@ -92,6 +92,24 @@ func newHasher(cfg *config.Config) (*password.Hasher, error) {
 	})
 }
 
+func newMaterialFileStorage(cfg *config.Config) (filestorage.IFileStorage, error) {
+	switch cfg.MaterialStorageDriver {
+	case "local":
+		return filestorage.NewLocalFileStorage(cfg.MaterialUploadDir, cfg.MaterialMaxUploadBytes), nil
+	case "s3":
+		return filestorage.NewS3FileStorage(filestorage.S3Config{
+			Endpoint:        cfg.AWSEndpointURLS3,
+			Region:          cfg.AWSRegion,
+			Bucket:          cfg.MaterialStorageBucket,
+			AccessKeyID:     cfg.AWSAccessKeyID,
+			SecretAccessKey: cfg.AWSSecretAccessKey,
+			MaxBytes:        cfg.MaterialMaxUploadBytes,
+		})
+	default:
+		return nil, fmt.Errorf("unsupported material storage driver %q", cfg.MaterialStorageDriver)
+	}
+}
+
 func serve(cfg *config.Config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -136,7 +154,10 @@ func serve(cfg *config.Config) error {
 	quizOptionRepo := postgresrepo.NewQuizOptionRepository(db)
 	quizAttemptRepo := postgresrepo.NewQuizAttemptRepository(db)
 	attachmentRepo := postgresrepo.NewMaterialAttachmentRepository(db)
-	fileStorage := filestorage.NewLocalFileStorage(cfg.MaterialUploadDir, cfg.MaterialMaxUploadBytes)
+	fileStorage, err := newMaterialFileStorage(cfg)
+	if err != nil {
+		return fmt.Errorf("initialize material file storage: %w", err)
+	}
 
 	// Usecases
 	authUsecase := usecase.NewAuthUsecase(
