@@ -17,4 +17,4 @@ RUN mkdir -p /app/uploads
 ENV MIGRATIONS_PATH=file:///app/migrations
 EXPOSE 8080
 
-CMD ["sh", "-c", "/app/server migrate up && /app/server seed && /app/server serve"]
+CMD ["sh", "-c", "/app/server migrate up && exec /app/server serve"]

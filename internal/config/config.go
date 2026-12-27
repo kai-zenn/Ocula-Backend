@@ -54,9 +54,15 @@ type Config struct {
 	RequestTimeout          time.Duration
 	ShutdownTimeout         time.Duration
 	MaterialUploadDir       string
+	MaterialStorageDriver   string
+	MaterialStorageBucket   string
 	MaterialMaxUploadBytes  int64
 	MaterialMaxAttachments  int
 	MaterialTransferTimeout time.Duration
+	AWSEndpointURLS3        string
+	AWSRegion               string
+	AWSAccessKeyID          string
+	AWSSecretAccessKey      string
 
 	SeedTeacherPassword string
 	SeedStudentPIN      string
@@ -93,6 +99,7 @@ func Load() (*Config, error) {
 		"REQUEST_TIMEOUT":             "15s",
 		"SHUTDOWN_TIMEOUT":            "15s",
 		"MATERIAL_UPLOAD_DIR":         "./uploads",
+		"MATERIAL_STORAGE_DRIVER":     "local",
 		"MATERIAL_MAX_UPLOAD_BYTES":   10 << 20,
 		"MATERIAL_MAX_ATTACHMENTS":    10,
 		"MATERIAL_TRANSFER_TIMEOUT":   "120s",
@@ -130,6 +137,12 @@ func Load() (*Config, error) {
 		SeedTeacherPassword:     v.GetString("SEED_TEACHER_PASSWORD"),
 		SeedStudentPIN:          v.GetString("SEED_STUDENT_PIN"),
 		MaterialUploadDir:       strings.TrimSpace(v.GetString("MATERIAL_UPLOAD_DIR")),
+		MaterialStorageDriver:   strings.ToLower(strings.TrimSpace(v.GetString("MATERIAL_STORAGE_DRIVER"))),
+		MaterialStorageBucket:   strings.TrimSpace(v.GetString("MATERIAL_STORAGE_BUCKET")),
+		AWSEndpointURLS3:        strings.TrimSpace(v.GetString("AWS_ENDPOINT_URL_S3")),
+		AWSRegion:               strings.TrimSpace(v.GetString("AWS_REGION")),
+		AWSAccessKeyID:          strings.TrimSpace(v.GetString("AWS_ACCESS_KEY_ID")),
+		AWSSecretAccessKey:      strings.TrimSpace(v.GetString("AWS_SECRET_ACCESS_KEY")),
 		MaterialMaxUploadBytes:  v.GetInt64("MATERIAL_MAX_UPLOAD_BYTES"),
 		MaterialMaxAttachments:  v.GetInt("MATERIAL_MAX_ATTACHMENTS"),
 		MaterialTransferTimeout: v.GetDuration("MATERIAL_TRANSFER_TIMEOUT"),
@@ -189,6 +202,18 @@ func (c *Config) validate(parallelism int) error {
 	}
 	if c.DBMaxOpenConns < 1 || c.DBMaxIdleConns < 0 {
 		add("DB_MAX_OPEN_CONNS must be >= 1 and DB_MAX_IDLE_CONNS >= 0")
+	}
+	switch c.MaterialStorageDriver {
+	case "local":
+	case "s3":
+		if c.MaterialStorageBucket == "" {
+			add("MATERIAL_STORAGE_BUCKET is required when MATERIAL_STORAGE_DRIVER=s3")
+		}
+		if c.AWSEndpointURLS3 == "" || c.AWSRegion == "" || c.AWSAccessKeyID == "" || c.AWSSecretAccessKey == "" {
+			add("AWS_ENDPOINT_URL_S3, AWS_REGION, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required when MATERIAL_STORAGE_DRIVER=s3")
+		}
+	default:
+		add("MATERIAL_STORAGE_DRIVER must be local or s3 (got %q)", c.MaterialStorageDriver)
 	}
 	if c.MaterialUploadDir == "" || c.MaterialMaxUploadBytes < 1 || c.MaterialMaxAttachments < 1 || c.MaterialTransferTimeout <= 0 {
 		add("MATERIAL_UPLOAD_DIR, MATERIAL_MAX_UPLOAD_BYTES, MATERIAL_MAX_ATTACHMENTS and MATERIAL_TRANSFER_TIMEOUT must be valid")
