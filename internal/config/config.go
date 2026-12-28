@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"strings"
 	"time"
 
@@ -49,20 +50,23 @@ type Config struct {
 	RateLimitLoginPerMinute int
 	RateLimitIPPerMinute    int
 
-	TrustedProxies          []string
-	MaxBodyBytes            int64
-	RequestTimeout          time.Duration
-	ShutdownTimeout         time.Duration
-	MaterialUploadDir       string
-	MaterialStorageDriver   string
-	MaterialStorageBucket   string
-	MaterialMaxUploadBytes  int64
-	MaterialMaxAttachments  int
-	MaterialTransferTimeout time.Duration
-	AWSEndpointURLS3        string
-	AWSRegion               string
-	AWSAccessKeyID          string
-	AWSSecretAccessKey      string
+	TrustedProxies            []string
+	MaxBodyBytes              int64
+	RequestTimeout            time.Duration
+	ShutdownTimeout           time.Duration
+	MaterialUploadDir         string
+	MaterialStorageDriver     string
+	MaterialStorageBucket     string
+	MaterialMaxUploadBytes    int64
+	MaterialMaxAttachments    int
+	MaterialTransferTimeout   time.Duration
+	AWSEndpointURLS3          string
+	AWSRegion                 string
+	AWSAccessKeyID            string
+	AWSSecretAccessKey        string
+	DocumentConverterURL      string
+	DocumentConverterUsername string
+	DocumentConverterPassword string
 
 	SeedTeacherPassword string
 	SeedStudentPIN      string
@@ -111,41 +115,44 @@ func Load() (*Config, error) {
 	}
 
 	cfg := &Config{
-		AppEnv:                  strings.ToLower(strings.TrimSpace(v.GetString("APP_ENV"))),
-		HTTPPort:                strings.TrimSpace(v.GetString("HTTP_PORT")),
-		DatabaseURL:             strings.TrimSpace(v.GetString("DATABASE_URL")),
-		MigrationDatabaseURL:    strings.TrimSpace(v.GetString("MIGRATION_DATABASE_URL")),
-		MigrationsPath:          strings.TrimSpace(v.GetString("MIGRATIONS_PATH")),
-		DBMaxOpenConns:          v.GetInt("DB_MAX_OPEN_CONNS"),
-		DBMaxIdleConns:          v.GetInt("DB_MAX_IDLE_CONNS"),
-		DBConnMaxLifetime:       v.GetDuration("DB_CONN_MAX_LIFETIME"),
-		DBConnMaxIdleTime:       v.GetDuration("DB_CONN_MAX_IDLE_TIME"),
-		DBLogLevel:              strings.ToLower(strings.TrimSpace(v.GetString("DB_LOG_LEVEL"))),
-		JWTSecret:               v.GetString("JWT_SECRET"),
-		JWTIssuer:               strings.TrimSpace(v.GetString("JWT_ISSUER")),
-		JWTAudience:             strings.TrimSpace(v.GetString("JWT_AUDIENCE")),
-		AccessTokenTTL:          v.GetDuration("ACCESS_TOKEN_TTL"),
-		RefreshTokenTTL:         v.GetDuration("REFRESH_TOKEN_TTL"),
-		Argon2MemoryKiB:         v.GetUint32("ARGON2_MEMORY_KIB"),
-		Argon2Iterations:        v.GetUint32("ARGON2_ITERATIONS"),
-		RateLimitLoginPerMinute: v.GetInt("RATE_LIMIT_LOGIN_PER_MINUTE"),
-		RateLimitIPPerMinute:    v.GetInt("RATE_LIMIT_IP_PER_MINUTE"),
-		TrustedProxies:          splitList(v.GetString("TRUSTED_PROXIES")),
-		MaxBodyBytes:            v.GetInt64("MAX_BODY_BYTES"),
-		RequestTimeout:          v.GetDuration("REQUEST_TIMEOUT"),
-		ShutdownTimeout:         v.GetDuration("SHUTDOWN_TIMEOUT"),
-		SeedTeacherPassword:     v.GetString("SEED_TEACHER_PASSWORD"),
-		SeedStudentPIN:          v.GetString("SEED_STUDENT_PIN"),
-		MaterialUploadDir:       strings.TrimSpace(v.GetString("MATERIAL_UPLOAD_DIR")),
-		MaterialStorageDriver:   strings.ToLower(strings.TrimSpace(v.GetString("MATERIAL_STORAGE_DRIVER"))),
-		MaterialStorageBucket:   strings.TrimSpace(v.GetString("MATERIAL_STORAGE_BUCKET")),
-		AWSEndpointURLS3:        strings.TrimSpace(v.GetString("AWS_ENDPOINT_URL_S3")),
-		AWSRegion:               strings.TrimSpace(v.GetString("AWS_REGION")),
-		AWSAccessKeyID:          strings.TrimSpace(v.GetString("AWS_ACCESS_KEY_ID")),
-		AWSSecretAccessKey:      strings.TrimSpace(v.GetString("AWS_SECRET_ACCESS_KEY")),
-		MaterialMaxUploadBytes:  v.GetInt64("MATERIAL_MAX_UPLOAD_BYTES"),
-		MaterialMaxAttachments:  v.GetInt("MATERIAL_MAX_ATTACHMENTS"),
-		MaterialTransferTimeout: v.GetDuration("MATERIAL_TRANSFER_TIMEOUT"),
+		AppEnv:                    strings.ToLower(strings.TrimSpace(v.GetString("APP_ENV"))),
+		HTTPPort:                  strings.TrimSpace(v.GetString("HTTP_PORT")),
+		DatabaseURL:               strings.TrimSpace(v.GetString("DATABASE_URL")),
+		MigrationDatabaseURL:      strings.TrimSpace(v.GetString("MIGRATION_DATABASE_URL")),
+		MigrationsPath:            strings.TrimSpace(v.GetString("MIGRATIONS_PATH")),
+		DBMaxOpenConns:            v.GetInt("DB_MAX_OPEN_CONNS"),
+		DBMaxIdleConns:            v.GetInt("DB_MAX_IDLE_CONNS"),
+		DBConnMaxLifetime:         v.GetDuration("DB_CONN_MAX_LIFETIME"),
+		DBConnMaxIdleTime:         v.GetDuration("DB_CONN_MAX_IDLE_TIME"),
+		DBLogLevel:                strings.ToLower(strings.TrimSpace(v.GetString("DB_LOG_LEVEL"))),
+		JWTSecret:                 v.GetString("JWT_SECRET"),
+		JWTIssuer:                 strings.TrimSpace(v.GetString("JWT_ISSUER")),
+		JWTAudience:               strings.TrimSpace(v.GetString("JWT_AUDIENCE")),
+		AccessTokenTTL:            v.GetDuration("ACCESS_TOKEN_TTL"),
+		RefreshTokenTTL:           v.GetDuration("REFRESH_TOKEN_TTL"),
+		Argon2MemoryKiB:           v.GetUint32("ARGON2_MEMORY_KIB"),
+		Argon2Iterations:          v.GetUint32("ARGON2_ITERATIONS"),
+		RateLimitLoginPerMinute:   v.GetInt("RATE_LIMIT_LOGIN_PER_MINUTE"),
+		RateLimitIPPerMinute:      v.GetInt("RATE_LIMIT_IP_PER_MINUTE"),
+		TrustedProxies:            splitList(v.GetString("TRUSTED_PROXIES")),
+		MaxBodyBytes:              v.GetInt64("MAX_BODY_BYTES"),
+		RequestTimeout:            v.GetDuration("REQUEST_TIMEOUT"),
+		ShutdownTimeout:           v.GetDuration("SHUTDOWN_TIMEOUT"),
+		SeedTeacherPassword:       v.GetString("SEED_TEACHER_PASSWORD"),
+		SeedStudentPIN:            v.GetString("SEED_STUDENT_PIN"),
+		MaterialUploadDir:         strings.TrimSpace(v.GetString("MATERIAL_UPLOAD_DIR")),
+		MaterialStorageDriver:     strings.ToLower(strings.TrimSpace(v.GetString("MATERIAL_STORAGE_DRIVER"))),
+		MaterialStorageBucket:     strings.TrimSpace(v.GetString("MATERIAL_STORAGE_BUCKET")),
+		AWSEndpointURLS3:          strings.TrimSpace(v.GetString("AWS_ENDPOINT_URL_S3")),
+		AWSRegion:                 strings.TrimSpace(v.GetString("AWS_REGION")),
+		AWSAccessKeyID:            strings.TrimSpace(v.GetString("AWS_ACCESS_KEY_ID")),
+		AWSSecretAccessKey:        strings.TrimSpace(v.GetString("AWS_SECRET_ACCESS_KEY")),
+		DocumentConverterURL:      strings.TrimRight(strings.TrimSpace(v.GetString("DOCUMENT_CONVERTER_URL")), "/"),
+		DocumentConverterUsername: strings.TrimSpace(v.GetString("DOCUMENT_CONVERTER_USERNAME")),
+		DocumentConverterPassword: v.GetString("DOCUMENT_CONVERTER_PASSWORD"),
+		MaterialMaxUploadBytes:    v.GetInt64("MATERIAL_MAX_UPLOAD_BYTES"),
+		MaterialMaxAttachments:    v.GetInt("MATERIAL_MAX_ATTACHMENTS"),
+		MaterialTransferTimeout:   v.GetDuration("MATERIAL_TRANSFER_TIMEOUT"),
 	}
 	if cfg.MigrationDatabaseURL == "" {
 		cfg.MigrationDatabaseURL = cfg.DatabaseURL
@@ -214,6 +221,17 @@ func (c *Config) validate(parallelism int) error {
 		}
 	default:
 		add("MATERIAL_STORAGE_DRIVER must be local or s3 (got %q)", c.MaterialStorageDriver)
+	}
+	if c.DocumentConverterURL != "" {
+		converterURL, err := url.ParseRequestURI(c.DocumentConverterURL)
+		if err != nil || converterURL == nil || converterURL.Host == "" || (converterURL.Scheme != "https" && converterURL.Scheme != "http") || converterURL.User != nil || converterURL.RawQuery != "" || converterURL.Fragment != "" {
+			add("DOCUMENT_CONVERTER_URL must be an absolute HTTP(S) URL without credentials, query or fragment")
+		}
+		if c.DocumentConverterUsername == "" || c.DocumentConverterPassword == "" {
+			add("DOCUMENT_CONVERTER_USERNAME and DOCUMENT_CONVERTER_PASSWORD are required when DOCUMENT_CONVERTER_URL is set")
+		}
+	} else if c.DocumentConverterUsername != "" || c.DocumentConverterPassword != "" {
+		add("DOCUMENT_CONVERTER_URL is required when converter credentials are set")
 	}
 	if c.MaterialUploadDir == "" || c.MaterialMaxUploadBytes < 1 || c.MaterialMaxAttachments < 1 || c.MaterialTransferTimeout <= 0 {
 		add("MATERIAL_UPLOAD_DIR, MATERIAL_MAX_UPLOAD_BYTES, MATERIAL_MAX_ATTACHMENTS and MATERIAL_TRANSFER_TIMEOUT must be valid")
