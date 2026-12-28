@@ -18,6 +18,7 @@ import (
 	"ocula-backend/internal/dto/response"
 	"ocula-backend/internal/entity"
 	"ocula-backend/internal/pkgs/apperr"
+	"ocula-backend/internal/pkgs/documentconverter"
 	"ocula-backend/internal/pkgs/filestorage"
 	"ocula-backend/internal/repository"
 )
@@ -78,6 +79,9 @@ type DownloadFile struct {
 	Content    io.ReadCloser
 }
 
+// DocumentConverter mengubah dokumen Office menjadi PDF.
+type DocumentConverter = documentconverter.Converter
+
 // AttachmentUsecase mengimplementasikan IAttachmentUsecase.
 type AttachmentUsecase struct {
 	attachments    repository.IMaterialAttachmentRepository
@@ -87,11 +91,13 @@ type AttachmentUsecase struct {
 	spaceRepo      repository.ILearningSpaceRepository
 	enrollmentRepo repository.IEnrollmentRepository
 	storage        filestorage.IFileStorage
+	converter      DocumentConverter
 	maxBytes       int64
 	maxCount       int
 }
 
 // NewAttachmentUsecase membuat usecase lampiran materi.
+// converters bersifat variadic agar pemanggil lama (termasuk test) tetap kompatibel.
 func NewAttachmentUsecase(
 	attachments repository.IMaterialAttachmentRepository,
 	materialRepo repository.IMaterialRepository,
@@ -102,7 +108,12 @@ func NewAttachmentUsecase(
 	storage filestorage.IFileStorage,
 	maxBytes int64,
 	maxCount int,
+	converters ...DocumentConverter,
 ) IAttachmentUsecase {
+	var converter DocumentConverter
+	if len(converters) > 0 {
+		converter = converters[0]
+	}
 	return &AttachmentUsecase{
 		attachments:    attachments,
 		materialRepo:   materialRepo,
@@ -111,6 +122,7 @@ func NewAttachmentUsecase(
 		spaceRepo:      spaceRepo,
 		enrollmentRepo: enrollmentRepo,
 		storage:        storage,
+		converter:      converter,
 		maxBytes:       maxBytes,
 		maxCount:       maxCount,
 	}
@@ -149,27 +161,57 @@ func (u *AttachmentUsecase) Upload(ctx context.Context, p *response.Principal, m
 		return nil, apperr.BadRequest("tipe file tidak didukung. Gunakan PDF, DOCX, atau PPTX", apperr.Detail{Field: "file", Reason: "unsupported_type"})
 	}
 
-	// Baca awal file untuk memeriksa tanda file, lalu sambung kembali agar seluruh isi tetap tersimpan.
-	head := make([]byte, sniffBytes)
-	n, err := io.ReadFull(in.Content, head)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+	// Buffer dibatasi maxBytes+1 agar pemeriksaan ukuran tidak bergantung pada header multipart.
+	source, err := io.ReadAll(io.LimitReader(in.Content, u.maxBytes+1))
+	if err != nil {
 		return nil, apperr.BadRequest("file tidak dapat dibaca", apperr.Detail{Field: "file", Reason: "unreadable"})
 	}
-	head = head[:n]
-	if !bytes.HasPrefix(head, spec.magic) {
+	if int64(len(source)) > u.maxBytes {
+		return nil, apperr.PayloadTooLarge()
+	}
+	if !bytes.HasPrefix(source, spec.magic) {
 		return nil, apperr.BadRequest("isi file tidak sesuai dengan tipe ekstensinya", apperr.Detail{Field: "file", Reason: "content_mismatch"})
 	}
-	reader := io.MultiReader(bytes.NewReader(head), in.Content)
+
+	var previewPDF []byte
+	if isOfficeDocument(ext) && u.converter != nil {
+		var warnings string
+		previewPDF, warnings, err = u.converter.ConvertToPDF(ctx, name, source, u.maxBytes)
+		if errors.Is(err, documentconverter.ErrOutputTooLarge) {
+			return nil, apperr.PayloadTooLarge()
+		}
+		if err != nil {
+			slog.Error("konversi lampiran Office ke PDF gagal", "file_extension", ext, "error", err)
+			return nil, apperr.Internal(err)
+		}
+		if strings.TrimSpace(warnings) != "" {
+			slog.Warn("konversi Office menghasilkan peringatan tata letak", "file_name", name, "warnings", warnings)
+		}
+	}
 
 	attachmentID := uuid.New()
 	storageKey := fmt.Sprintf("materials/%s/%s.%s", materialID, attachmentID, ext)
 
-	size, err := u.storage.Save(ctx, storageKey, reader)
+	size, err := u.storage.Save(ctx, storageKey, bytes.NewReader(source))
 	if err != nil {
 		if errors.Is(err, filestorage.ErrFileTooLarge) {
 			return nil, apperr.PayloadTooLarge()
 		}
 		return nil, apperr.Internal(err)
+	}
+
+	previewKey := ""
+	if len(previewPDF) > 0 {
+		previewKey = previewStorageKey(storageKey)
+		if _, err := u.storage.Save(ctx, previewKey, bytes.NewReader(previewPDF)); err != nil {
+			if delErr := u.storage.Delete(ctx, storageKey); delErr != nil {
+				slog.Warn("file sumber gagal dibersihkan setelah penyimpanan PDF gagal", "storage_key", storageKey, "error", delErr)
+			}
+			if errors.Is(err, filestorage.ErrFileTooLarge) {
+				return nil, apperr.PayloadTooLarge()
+			}
+			return nil, apperr.Internal(err)
+		}
 	}
 
 	row := &entity.MaterialAttachment{
@@ -183,9 +225,13 @@ func (u *AttachmentUsecase) Upload(ctx context.Context, p *response.Principal, m
 		UploadedByAccountID: p.UserID,
 	}
 	if err := u.attachments.Create(ctx, row); err != nil {
-		// Metadata gagal disimpan, jadi file yang sudah ditulis dihapus agar tidak menjadi file yatim.
 		if delErr := u.storage.Delete(ctx, storageKey); delErr != nil {
 			slog.Warn("file lampiran yatim tidak terhapus", "storage_key", storageKey, "error", delErr)
+		}
+		if previewKey != "" {
+			if delErr := u.storage.Delete(ctx, previewKey); delErr != nil {
+				slog.Warn("file pratinjau yatim tidak terhapus", "storage_key", previewKey, "error", delErr)
+			}
 		}
 		return nil, apperr.Internal(err)
 	}
@@ -223,7 +269,13 @@ func (u *AttachmentUsecase) Delete(ctx context.Context, p *response.Principal, a
 		return apperr.Internal(err)
 	}
 	if err := u.storage.Delete(ctx, att.StorageKey); err != nil {
-		slog.Warn("file lampiran tidak terhapus dari disk", "storage_key", att.StorageKey, "error", err)
+		slog.Warn("file lampiran tidak terhapus dari storage", "storage_key", att.StorageKey, "error", err)
+	}
+	if isOfficeDocument(att.FileExtension) {
+		previewKey := previewStorageKey(att.StorageKey)
+		if err := u.storage.Delete(ctx, previewKey); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			slog.Warn("file pratinjau tidak terhapus dari storage", "storage_key", previewKey, "error", err)
+		}
 	}
 	return nil
 }
@@ -233,7 +285,20 @@ func (u *AttachmentUsecase) ListStudent(ctx context.Context, p *response.Princip
 	if err := u.requirePublishedForStudent(ctx, p, materialID); err != nil {
 		return nil, err
 	}
-	return u.list(ctx, materialID)
+	items, err := u.list(ctx, materialID)
+	if err != nil {
+		return nil, err
+	}
+	// Metadata siswa mengikuti format yang benar-benar diunduh: PDF untuk dokumen Office.
+	if u.converter != nil {
+		for i := range items {
+			if isOfficeDocument(items[i].FileType) {
+				items[i].FileName = previewFileName(items[i].FileName)
+				items[i].FileType = "pdf"
+			}
+		}
+	}
+	return items, nil
 }
 
 // OpenForStudent membuka file untuk siswa aktif yang materinya sudah terbit.
@@ -244,6 +309,9 @@ func (u *AttachmentUsecase) OpenForStudent(ctx context.Context, p *response.Prin
 	}
 	if err := u.requirePublishedForStudent(ctx, p, att.MaterialID); err != nil {
 		return nil, err
+	}
+	if isOfficeDocument(att.FileExtension) && u.converter != nil {
+		return u.openPreviewPDF(ctx, att)
 	}
 	return u.open(ctx, att)
 }
@@ -316,6 +384,38 @@ func (u *AttachmentUsecase) open(ctx context.Context, att *entity.MaterialAttach
 		return nil, apperr.Internal(err)
 	}
 	return &DownloadFile{Attachment: att, Content: rc}, nil
+}
+
+func (u *AttachmentUsecase) openPreviewPDF(ctx context.Context, att *entity.MaterialAttachment) (*DownloadFile, error) {
+	previewKey := previewStorageKey(att.StorageKey)
+	rc, err := u.storage.Open(ctx, previewKey)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			slog.Error("PDF pratinjau lampiran tidak ditemukan; unggah ulang file Office setelah konverter aktif", "attachment_id", att.ID, "storage_key", previewKey)
+			return nil, apperr.NotFound()
+		}
+		return nil, apperr.Internal(err)
+	}
+
+	previewMeta := *att
+	previewMeta.OriginalName = previewFileName(att.OriginalName)
+	previewMeta.FileExtension = "pdf"
+	previewMeta.MimeType = "application/pdf"
+	// Ukuran PDF tidak disimpan di database; Content-Length sengaja tidak dikirim.
+	previewMeta.SizeBytes = 0
+	return &DownloadFile{Attachment: &previewMeta, Content: rc}, nil
+}
+
+func isOfficeDocument(ext string) bool {
+	return ext == "docx" || ext == "pptx"
+}
+
+func previewStorageKey(storageKey string) string {
+	return storageKey + ".preview.pdf"
+}
+
+func previewFileName(originalName string) string {
+	return strings.TrimSuffix(originalName, path.Ext(originalName)) + ".pdf"
 }
 
 // normalizeAttachmentName membersihkan nama file asli. Mengembalikan nama aman dan ekstensi dalam huruf kecil.

@@ -48,8 +48,9 @@ func (h *AttachmentHandler) Upload(c *gin.Context) {
 		return
 	}
 
-	// Batas global dan deadline server bawaan tidak cukup untuk unggahan 10 MB di jaringan lambat.
+	// Batas global dan deadline server bawaan tidak cukup untuk unggahan dan konversi dokumen.
 	h.extendReadDeadline(c)
+	h.extendWriteDeadline(c)
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, h.maxUploadBytes+formOverheadBytes)
 
 	fileHeader, err := c.FormFile("file")
@@ -189,7 +190,9 @@ func (h *AttachmentHandler) streamFile(c *gin.Context, file *usecase.DownloadFil
 	}
 	c.Header("Content-Type", meta.MimeType)
 	c.Header("Content-Disposition", disposition)
-	c.Header("Content-Length", strconv.FormatInt(meta.SizeBytes, 10))
+	if meta.SizeBytes > 0 {
+		c.Header("Content-Length", strconv.FormatInt(meta.SizeBytes, 10))
+	}
 	c.Status(http.StatusOK)
 
 	if _, err := io.Copy(c.Writer, file.Content); err != nil {

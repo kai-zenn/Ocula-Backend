@@ -17,6 +17,7 @@ import (
 	"ocula-backend/internal/config"
 	deliveryhttp "ocula-backend/internal/delivery/http"
 	"ocula-backend/internal/pkgs/database"
+	"ocula-backend/internal/pkgs/documentconverter"
 	filestorage "ocula-backend/internal/pkgs/filestorage"
 	"ocula-backend/internal/pkgs/password"
 	"ocula-backend/internal/pkgs/ratelimit"
@@ -206,6 +207,17 @@ func serve(cfg *config.Config) error {
 		quizAttemptRepo,
 	)
 
+	var documentConverter usecase.DocumentConverter
+	if cfg.DocumentConverterURL != "" {
+		documentConverter = documentconverter.NewGotenbergClient(
+			cfg.DocumentConverterURL,
+			cfg.DocumentConverterUsername,
+			cfg.DocumentConverterPassword,
+			cfg.MaterialTransferTimeout,
+		)
+	} else {
+		slog.Warn("DOCUMENT_CONVERTER_URL belum dikonfigurasi; upload DOCX/PPTX tidak akan menghasilkan PDF pratinjau")
+	}
 	attachmentUsecase := usecase.NewAttachmentUsecase(
 		attachmentRepo,
 		materialRepo,
@@ -216,6 +228,7 @@ func serve(cfg *config.Config) error {
 		fileStorage,
 		cfg.MaterialMaxUploadBytes,
 		cfg.MaterialMaxAttachments,
+		documentConverter,
 	)
 
 	// HTTP Server
