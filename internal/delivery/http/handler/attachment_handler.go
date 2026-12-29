@@ -29,6 +29,12 @@ type AttachmentHandler struct {
 
 // NewAttachmentHandler membuat AttachmentHandler dengan batas unggah dan timeout transfer.
 func NewAttachmentHandler(attachments usecase.IAttachmentUsecase, maxUploadBytes int64, transferTimeout time.Duration) *AttachmentHandler {
+	if transferTimeout <= 0 {
+		transferTimeout = 120 * time.Second
+	}
+	if maxUploadBytes <= 0 {
+		maxUploadBytes = 10 << 20
+	}
 	return &AttachmentHandler{
 		attachments:     attachments,
 		maxUploadBytes:  maxUploadBytes,
@@ -55,9 +61,15 @@ func (h *AttachmentHandler) Upload(c *gin.Context) {
 
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
-		response.Error(c, mapMultipartError(err))
-		return
+    slog.Warn("gagal membaca multipart file",
+        "error", err,
+        "content_type", c.GetHeader("Content-Type"),
+        "content_length", c.Request.ContentLength,
+    )
+    response.Error(c, mapMultipartError(err))
+    return
 	}
+	
 	file, err := fileHeader.Open()
 	if err != nil {
 		response.Error(c, apperr.BadRequest("file tidak dapat dibuka", apperr.Detail{Field: "file", Reason: "unreadable"}))
