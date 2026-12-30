@@ -353,7 +353,3 @@ Dockerfile, docker-compose.yml Container dan local development
 - Cakupan automated test untuk handler/usecase, storage object, dan konversi eksternal masih perlu diperluas. Pengujian fungsional API dapat dilengkapi dengan Postman collection; integration test migration memerlukan database test terisolasi.
 - Mode local storage bergantung pada filesystem/volume deployment; demo menggunakan object storage agar file tidak bergantung pada filesystem container.
 - Monitoring, tracing terdistribusi, dan benchmark beban belum terdokumentasi sebagai implementasi di branch ini.
-
-## License dan credits
-
-Belum ditemukan file `LICENSE` pada branch yang didokumentasikan; lisensi repository perlu ditetapkan oleh pemilik proyek. Ocula menggunakan Go, Gin, PostgreSQL, GORM, golang-migrate, JWT, Argon2id, Docker, Render, Neon Object Storage, dan Gotenberg. Detail implementasi dan versinya mengacu pada `go.mod`, konfigurasi, serta source code branch demo.
