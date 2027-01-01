@@ -45,8 +45,8 @@ Aplikasi Android mengirim request ke REST API. Handler meneruskan proses ke use 
 
 ## Dokumentasi
 
-- [Panduan Pengujian](docs/PANDUAN_PENGUJIAN.md) — prosedur mencoba demo melalui aplikasi Android dan Postman, serta pilihan menjalankan backend secara lokal.
-- [Dokumentasi Teknis](docs/DOKUMENTASI_TEKNIS.md) — penjelasan arsitektur, autentikasi, model data, alur fitur, dan integrasi layanan.
+- [Panduan Pengujian](PANDUAN_PENGUJIAN.md) — prosedur mencoba demo melalui aplikasi Android dan Postman, serta pilihan menjalankan backend secara lokal.
+- [Dokumentasi Teknis](DOKUMENTASI_TEKNIS.md) — penjelasan arsitektur, autentikasi, model data, alur fitur, dan integrasi layanan.
 
 ## Menjalankan Secara Lokal
 
