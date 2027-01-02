@@ -2,35 +2,24 @@
 
 Dokumen ini menjelaskan cara menguji Ocula melalui aplikasi Android dan API backend. Pengujian demo online merupakan jalur utama; menjalankan backend secara lokal bersifat opsional.
 
-## 1. Pengujian Demo Online
-
-Backend demo Ocula tersedia melalui Render.
-
-| Komponen | Alamat |
-|---|---|
-| Base URL API | `https://ocula-backend-nwl4.onrender.com/api/v1` |
-| Health check | [https://ocula-backend-nwl4.onrender.com/healthz](https://ocula-backend-nwl4.onrender.com/healthz) |
-| Readiness check | [https://ocula-backend-nwl4.onrender.com/readyz](https://ocula-backend-nwl4.onrender.com/readyz) |
-| Dokumentasi API | [Postman](https://documenter.getpostman.com/view/45183766/2sBYPzWr8X) |
-
-`/healthz` memeriksa apakah proses API merespons. `/readyz` memeriksa kesiapan layanan, termasuk koneksi ke PostgreSQL.
+## 1. Pengujian Demo
 
 ### 1.1 Melalui aplikasi Android
 
-1. Instal APK Ocula yang disediakan oleh tim atau melalui kanal distribusi resmi proyek.
+1. Build APK dari repository [Ocula-App](https://github.com/kai-zenn/Ocula-App) mengikuti petunjuk pada README repository Android.
 2. Pastikan perangkat terhubung ke internet.
-3. Masuk menggunakan akun pengujian yang diberikan oleh tim proyek.
+3. Masuk menggunakan akun guru atau siswa yang sudah terdaftar. Akun baru dapat dibuat melalui alur registrasi di aplikasi.
 4. Uji alur guru, seperti pengelolaan ruang belajar, materi, dan kuis.
 5. Uji alur siswa, seperti bergabung ke ruang belajar, mengakses materi, mengirim progres, dan mengerjakan kuis.
-6. Uji eye tracking, kalibrasi, dan interaksi gaze pada perangkat Android yang kompatibel serta dengan lisensi SDK yang masih berlaku.
+6. Uji eye tracking, kalibrasi, dan interaksi gaze pada perangkat Android yang kompatibel serta dengan lisensi SDK Eyedid yang masih berlaku.
 
-APK demo dikonfigurasi untuk menggunakan backend Render. Karena itu, pengujian aplikasi secara online tidak memerlukan backend lokal.
+Untuk pengujian online, arahkan konfigurasi API aplikasi ke backend Render. Build debug Android dapat menggunakan properti `OCULA_API_BASE_URL_DEBUG` dengan nilai `https://ocula-backend-nwl4.onrender.com/`. Pengujian aplikasi secara online tidak memerlukan backend lokal.
 
 ### 1.2 Melalui Postman
 
 Gunakan [Postman API Documentation](https://documenter.getpostman.com/view/45183766/2sBYPzWr8X) untuk melihat endpoint, parameter, body request, dan contoh response.
 
-Dokumentasi Postman proyek saat ini menggunakan alamat Render. Untuk pengujian online, request dapat dijalankan langsung menggunakan konfigurasi tersebut. Base URL layanan adalah:
+Dokumentasi Postman menggunakan alamat Render. Untuk pengujian online, request dapat dijalankan langsung menggunakan konfigurasi tersebut. Base URL layanan adalah:
 
 ```text
 https://ocula-backend-nwl4.onrender.com/api/v1
@@ -39,10 +28,10 @@ https://ocula-backend-nwl4.onrender.com/api/v1
 Urutan pengujian API yang disarankan:
 
 1. Periksa endpoint health dan readiness.
-2. Registrasikan atau login akun guru menggunakan endpoint autentikasi.
+2. Registrasikan akun guru melalui endpoint registrasi atau login menggunakan akun guru yang sudah terdaftar.
 3. Gunakan `access_token` dari response autentikasi pada request yang memerlukan autentikasi.
 4. Buat ruang belajar dan kode undangan sebagai guru.
-5. Registrasikan atau login akun siswa, lalu gunakan kode undangan untuk bergabung.
+5. Registrasikan akun siswa atau login menggunakan akun siswa yang sudah terdaftar, lalu gunakan kode undangan untuk bergabung.
 6. Buat mata pelajaran, topik, materi, dan kuis sebagai guru.
 7. Publikasikan materi dan kuis, lalu akses dan kerjakan sebagai siswa.
 8. Periksa progres belajar dan hasil pengerjaan kuis melalui endpoint terkait.
@@ -53,9 +42,9 @@ Untuk endpoint terproteksi, kirim access token melalui header berikut:
 Authorization: Bearer <access_token>
 ```
 
-Endpoint login, registrasi, refresh token, dan health/readiness tidak memerlukan access token. Endpoint pengelolaan data guru dan siswa memerlukan autentikasi serta role yang sesuai.
+Endpoint login, registrasi, refresh token, dan health/readiness tidak memerlukan access token. Endpoint pengelolaan data guru dan siswa memerlukan autentikasi serta role yang sesuai. Endpoint `GET /auth/me` juga memerlukan access token.
 
-**Penggunaan data demo:** gunakan akun dan data khusus pengujian yang diberikan oleh tim. Hindari memasukkan data pribadi atau menggunakan ulang kata sandi dari layanan lain. Data pada server demo merupakan data pengujian dan dapat berubah selama pengelolaan proyek.
+**Penggunaan data demo:** gunakan akun khusus pengujian yang sudah terdaftar atau buat akun melalui endpoint registrasi. Hindari memasukkan data pribadi dan jangan menggunakan ulang kata sandi dari layanan lain. Data pada server demo merupakan data pengujian dan dapat berubah sewaktu-waktu.
 
 ## 2. Pengujian Lokal
 
